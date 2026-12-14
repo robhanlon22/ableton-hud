@@ -16,13 +16,25 @@ pnpm exec playwright install chromium
 | Renderer, preload, Live bridge or window behavior | `pnpm run test:e2e`                                               | The built Electron app against the fake WebSocket server                               |
 | Packaging                                         | `pnpm run dist:mac` or `pnpm run dist:win` on the target platform | Universal macOS app or Windows x64 NSIS installer                                      |
 
-If the installed commit hook passed, the pre-commit check is complete.
-[Pre-commit](../.pre-commit-config.yaml) runs Prettier and ESLint with fixes.
-Review the diff and rerun if they change files. For faster feedback, use
-`pnpm run lint` for zero-warning lint, `pnpm run typecheck` for TypeScript,
-or `node scripts/validate-harness-docs.mjs` for required documents and references.
-The native TypeScript 7 compiler provides `tsc`. ESLint uses the TypeScript 6
-API under the `typescript` package name.
+[Pre-commit](../.pre-commit-config.yaml) runs Oxfmt and Oxlint with fixes.
+Review any edits and rerun the hook if it changed files. To check the whole
+repository without editing files, run these commands.
+
+```sh
+pnpm run format:check
+pnpm run lint
+pnpm run typecheck
+```
+
+Use `pnpm run format` to apply [Oxfmt](../.oxfmtrc.json) formatting and import
+ordering. `pnpm run lint:fix` applies [Oxlint](../.oxlintrc.json) fixes.
+Oxlint runs type-aware rules and rejects warnings and unused disable comments.
+The [local rules](../lint-rules/index.js) check JSDoc and test sections.
+Their [regression tests](../lint-rules/index.node.test.js) run with Vitest.
+The separate type check runs TypeScript 7 with `tsc --noEmit`.
+
+Run `node scripts/validate-harness-docs.mjs` to check required documents and
+references.
 
 ### Unit and browser tests
 

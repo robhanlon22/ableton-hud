@@ -1,4 +1,3 @@
-/* eslint-disable unicorn/name-replacements -- Keep the script name used by pre-commit. */
 import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 

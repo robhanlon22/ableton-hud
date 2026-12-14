@@ -69,7 +69,11 @@ export default defineConfig({
         extends: true,
         test: {
           environment: "node",
-          include: ["src/**/*.node.test.ts", "src/**/*.node.test.tsx"],
+          include: [
+            "src/**/*.node.test.ts",
+            "src/**/*.node.test.tsx",
+            "lint-rules/*.node.test.js",
+          ],
           name: "node",
           setupFiles: ["src/main/__tests__/setup.ts"],
         },

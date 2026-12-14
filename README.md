@@ -214,6 +214,9 @@ pre-commit run --all-files
 pnpm run test:e2e
 ```
 
+Use `pnpm run lint` for type-aware Oxlint checks and `pnpm run format:check`
+to check formatting with Oxfmt.
+
 Run `pnpm run build` to compile the app. To package it, run `pnpm run dist:mac`
 on macOS or `pnpm run dist:win` on Windows.
 

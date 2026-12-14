@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": ["pnpm-lock.yaml"],
+  "sortImports": {
+    "groups": [
+      ["type-builtin", "type-external"],
+      ["builtin", "external"],
+      ["type-internal", "type-subpath"],
+      ["internal", "subpath"],
+      ["type-parent", "type-sibling", "type-index"],
+      ["parent", "sibling", "index"],
+      "style",
+      "unknown"
+    ]
+  }
+}

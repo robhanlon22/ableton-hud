@@ -16,7 +16,6 @@ const COMPACT_MIN_WIDTH = 320;
 const COUNTER_CHARACTER_WIDTH = 52;
 
 /** React clears the panel ref when it unmounts. */
-// eslint-disable-next-line unicorn/no-null -- React assigns null to detached DOM refs.
 type CompactPanelReference = RefObject<HTMLDivElement | null>;
 
 /**
@@ -34,7 +33,6 @@ interface CompactSize {
  * @returns The current HUD state and UI callbacks.
  */
 export const useHudAppState = (): HudSurfaceProperties => {
-  // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers should end in `Ref`.
   const compactPanelElementRef = useRef<HTMLDivElement>(null);
   const [hudState, setHudState] = useState<HudState>(() =>
     createDefaultHudState(),
@@ -152,7 +150,6 @@ const toggleTrackLock = (): void => {
 function useBeatFlash(state: HudState): boolean {
   const { beatFlashToken, isDownbeat, isLastBar } = state;
   const [isFlashActive, setIsFlashActive] = useState(false);
-  // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers must end in `Ref`.
   const lastFlashTokenRef = useRef(-1);
 
   useEffect(() => {
@@ -187,7 +184,6 @@ function useCompactResize(
   isCompactView: boolean,
   setRequestedCompactView: (enabled: boolean) => void,
 ): void {
-  // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers must end in `Ref`.
   const lastSizeRef = useRef<CompactSize | undefined>(undefined);
 
   useEffect(() => {
