@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- shared Electron E2E harness keeps related launch and screenshot helpers together. */
+/* oxlint-disable max-lines -- shared Electron E2E harness keeps related launch and screenshot helpers together. */
 import { expect, test } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

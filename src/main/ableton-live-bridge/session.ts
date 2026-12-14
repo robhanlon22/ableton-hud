@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- The internal session keeps the bridge state machine in one direct class. */
+/* oxlint-disable max-lines -- The internal session keeps the bridge state machine in one direct class. */
 import type { ClipTimingMeta, HudMode, HudState } from "@shared/types";
 
 import { EPSILON, hasValidLoopSpan } from "@main/counter";

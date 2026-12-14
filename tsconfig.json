@@ -23,9 +23,7 @@
   "include": [
     "src",
     "e2e/**/*.ts",
-    "eslint-rules/**/*",
     "electron.vite.config.ts",
-    "eslint.config.mts",
     "playwright.electron.config.ts",
     "playwright.merge.config.ts",
     "tailwind.config.ts",

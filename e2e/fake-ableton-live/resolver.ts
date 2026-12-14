@@ -33,7 +33,11 @@ const CLIP_PATH_PATTERN = /^live_set tracks (\d+) clip_slots (\d+) clip$/u;
  *
  */
 type LiveProperty =
-  boolean | number | SerializedLiveObject[] | string | undefined;
+  | boolean
+  | number
+  | SerializedLiveObject[]
+  | string
+  | undefined;
 
 /**
  * Captures the track and clip-slot indexes parsed from a Live object path.

@@ -177,7 +177,9 @@ export class LiveBridgeAccess {
    */
   async safeSongTracks(): Promise<LiveTrack[]> {
     const tracks = await this.safeCall(() => this.song.children("tracks"));
-    return Array.isArray(tracks) ? tracks.filter(isLiveTrack) : [];
+    return Array.isArray(tracks)
+      ? tracks.filter((track) => isLiveTrack(track))
+      : [];
   }
 
   /**
