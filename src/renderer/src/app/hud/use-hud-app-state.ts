@@ -1,5 +1,5 @@
 import type { HudMode, HudState } from "@shared/types";
-import type { RefObject } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { createDefaultHudState } from "@shared/ipc";
 import { useEffect, useRef, useState } from "react";
@@ -51,8 +51,8 @@ interface CompactResizeRequest {
   counterText: string;
   /** Ref holding the last sent compact size. */
   lastCompactSizeReference: RefObject<CompactSize | undefined>;
-  /** React state setter for compact-mode visibility. */
-  setIsCompactView: (enabled: boolean) => void;
+  /** Records the requested layout until the main process confirms it. */
+  setRequestedCompactView: (enabled: boolean) => void;
 }
 
 /**
@@ -97,7 +97,8 @@ export const useHudAppState = (): HudAppState => {
   const [hudState, setHudState] = useState<HudState>(() =>
     createDefaultHudState(),
   );
-  const [isCompactView, setIsCompactView] = useState(false);
+  const [requestedCompactView, setRequestedCompactView] = useState<boolean>();
+  const isCompactView = requestedCompactView ?? hudState.compactView;
   const [isFlashActive, setIsFlashActive] = useState(false);
   // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers must end in `Ref`.
   const lastFlashTokenReferenceRef = useRef(-1);
@@ -118,21 +119,21 @@ export const useHudAppState = (): HudAppState => {
     counterText: hudState.counterText,
     isCompactView,
     lastCompactSizeReference: lastCompactSizeReferenceRef,
-    setIsCompactView,
+    setRequestedCompactView,
   });
-  useHudStateSubscription(setHudState, setIsCompactView);
+  useHudStateSubscription(setHudState, setRequestedCompactView);
 
   /**
    * Toggles compact mode and requests the matching window resize.
    */
   const onToggleCompactView = (): void => {
     if (isCompactView) {
-      disableCompactView(setIsCompactView);
+      disableCompactView(setRequestedCompactView);
       void getHudApi().setCompactView({ enabled: false });
       return;
     }
 
-    setIsCompactView(true);
+    setRequestedCompactView(true);
   };
 
   /**
@@ -165,28 +166,13 @@ const activateFlash = (setIsFlashActive: (enabled: boolean) => void): void => {
 };
 
 /**
- * Applies a newly received HUD state snapshot to local React state.
- * @param nextState - The validated HUD state from preload.
- * @param setHudState - React state setter for the HUD snapshot.
- * @param setIsCompactView - React state setter for compact-mode visibility.
- */
-const applyIncomingState = (
-  nextState: HudState,
-  setHudState: (nextState: HudState) => void,
-  setIsCompactView: (enabled: boolean) => void,
-): void => {
-  setIsCompactView(nextState.compactView);
-  setHudState(nextState);
-};
-
-/**
  * Clears local compact-mode state after a failed or explicit exit transition.
- * @param setIsCompactView - React state setter for compact-mode visibility.
+ * @param setRequestedCompactView - Records the requested layout until the main process confirms it.
  */
 const disableCompactView = (
-  setIsCompactView: (enabled: boolean) => void,
+  setRequestedCompactView: (enabled: boolean) => void,
 ): void => {
-  setIsCompactView(false);
+  setRequestedCompactView(false);
 };
 
 /**
@@ -212,7 +198,7 @@ const requestCompactResize = (options: CompactResizeRequest): number => {
     compactPanelReference,
     counterText,
     lastCompactSizeReference,
-    setIsCompactView,
+    setRequestedCompactView,
   } = options;
 
   return globalThis.requestAnimationFrame(() => {
@@ -237,7 +223,7 @@ const requestCompactResize = (options: CompactResizeRequest): number => {
       })
       .catch(() => {
         lastCompactSizeReference.current = undefined;
-        disableCompactView(setIsCompactView);
+        disableCompactView(setRequestedCompactView);
       });
   });
 };
@@ -337,7 +323,7 @@ const useCompactResizeLifecycle = (
     counterText,
     isCompactView,
     lastCompactSizeReference,
-    setIsCompactView,
+    setRequestedCompactView,
   } = options;
 
   useEffect(() => {
@@ -350,7 +336,7 @@ const useCompactResizeLifecycle = (
       compactPanelReference,
       counterText,
       lastCompactSizeReference,
-      setIsCompactView,
+      setRequestedCompactView,
     });
 
     return () => {
@@ -361,18 +347,18 @@ const useCompactResizeLifecycle = (
     counterText,
     isCompactView,
     lastCompactSizeReference,
-    setIsCompactView,
+    setRequestedCompactView,
   ]);
 };
 
 /**
  * Subscribes the renderer to HUD state pushes from the preload API.
  * @param setHudState - React state setter for the HUD snapshot.
- * @param setIsCompactView - React state setter for compact-mode visibility.
+ * @param setRequestedCompactView - Records the requested layout until the main process confirms it.
  */
 const useHudStateSubscription = (
   setHudState: (nextState: HudState) => void,
-  setIsCompactView: (enabled: boolean) => void,
+  setRequestedCompactView: Dispatch<SetStateAction<boolean | undefined>>,
 ): void => {
   useEffect(() => {
     const hudApi = getHudApi();
@@ -387,7 +373,12 @@ const useHudStateSubscription = (
         return;
       }
 
-      applyIncomingState(nextState, setHudState, setIsCompactView);
+      // Playback can push the previous layout while the renderer measures the
+      // panel. Keep the local request until main reports the matching mode.
+      setRequestedCompactView((requested) =>
+        requested === nextState.compactView ? undefined : requested,
+      );
+      setHudState(nextState);
     };
 
     void loadInitialHudState(hudApi).then(updateState);
@@ -397,5 +388,5 @@ const useHudStateSubscription = (
       isMounted = false;
       unsubscribe();
     };
-  }, [setHudState, setIsCompactView]);
+  }, [setHudState, setRequestedCompactView]);
 };
