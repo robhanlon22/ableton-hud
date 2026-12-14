@@ -23,9 +23,7 @@ const SRGB_LINEAR_DIVISOR = 12.92;
 const SRGB_LINEAR_THRESHOLD = 0.040_45;
 const WHITE_TEXT_COLOR = "#ffffff";
 
-/**
- *
- */
+/** The transport states shown by the header badge. */
 export type StatusKind = "disconnected" | "playing" | "stopped";
 
 /**
@@ -40,17 +38,14 @@ export function counterPanelClassName(
   isCompactView: boolean,
   isFlashActive: boolean,
 ): string {
-  const status = statusKind(state);
-  const isDisconnected = status === "disconnected";
-
   return cn(
     "relative rounded-sm border border-ableton-border bg-ableton-panel px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-colors duration-100",
     isCompactView ? "self-center border-0 shadow-none" : "w-full",
-    isDisconnected &&
+    !state.connected &&
       "border-[#565c66] bg-[#171b22] shadow-[inset_0_1px_0_rgba(255,255,255,0.015)]",
     state.isLastBar &&
       !isCompactView &&
-      !isDisconnected &&
+      state.connected &&
       "border-[#705858] bg-zinc-900/95",
     panelFlashClass(state, isFlashActive, isCompactView),
   );
@@ -66,12 +61,11 @@ export function counterTextClassName(
   state: HudState,
   isCompactView: boolean,
 ): string {
-  const isDisconnected = statusKind(state) === "disconnected";
   return cn(
     "pr-10 font-mono text-[48px] font-semibold leading-none tracking-tight sm:text-[56px]",
-    isDisconnected ? "text-zinc-500" : "text-ableton-success",
+    state.connected ? "text-ableton-success" : "text-zinc-500",
     state.isLastBar &&
-      !isDisconnected &&
+      state.connected &&
       !isCompactView &&
       "text-ableton-warning",
   );
@@ -101,14 +95,13 @@ export function frameClassName(
   state: HudState,
   isCompactView: boolean,
 ): string {
-  const status = statusKind(state);
   return cn(
     "h-full w-full overflow-hidden bg-ableton-bg font-ui text-ableton-text",
     isCompactView ? "border border-transparent" : "border border-[#4c525c]",
     "bg-[linear-gradient(180deg,#2b3038_0%,#232830_20%,#1a1e26_100%)]",
-    status === "disconnected" &&
+    !state.connected &&
       "bg-[linear-gradient(180deg,#262b33_0%,#1f242c_20%,#161a22_100%)]",
-    state.isLastBar && status !== "disconnected" && "text-ableton-warning",
+    state.isLastBar && state.connected && "text-ableton-warning",
   );
 }
 
@@ -172,18 +165,19 @@ export function statusLabel(status: StatusKind): string {
 
 /**
  * Chooses badge variant colors from the current transport state.
- * @param state - HUD state used to determine visual badge variant.
+ * @param status - Transport state shown in the badge.
+ * @param isLastBar - Whether to warn about the approaching clip end.
  * @returns The badge variant name for the status indicator.
  */
 export function statusVariant(
-  state: HudState,
+  status: StatusKind,
+  isLastBar: boolean,
 ): "neutral" | "offline" | "success" | "warning" {
-  const status = statusKind(state);
   if (status === "disconnected") {
     return "offline";
   }
   if (status === "playing") {
-    return state.isLastBar ? "warning" : "success";
+    return isLastBar ? "warning" : "success";
   }
 
   return "neutral";

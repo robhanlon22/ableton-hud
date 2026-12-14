@@ -4,19 +4,14 @@
 [![codecov](https://codecov.io/gh/robhanlon22/ableton-hud/graph/badge.svg?token=RQD6XR5RGA)](https://codecov.io/gh/robhanlon22/ableton-hud)
 [![Playwright Report](https://img.shields.io/badge/Playwright%20Report-GitHub%20Pages-0969da)](https://robhanlon22.github.io/ableton-hud/)
 
-A small desktop HUD for Ableton Live that shows the current clip position in
-`Bar:Beat:16th` and stays readable in an always-on-top window.
+Ableton HUD shows the current clip position as `Bar:Beat:16th` in a floating
+window. Switch between elapsed and remaining time, or collapse the display to
+just the counter. The HUD only reads data from Live.
 
-> [!IMPORTANT]
-> Ableton HUD depends on the upstream `ableton-live` Max device.
-> The upstream bridge README lists `Ableton Live 12` and `Max for Live` as
-> requirements, and it requires you to load `external/LiveAPI.amxd` in Live
-> before the HUD can connect.
-
-> [!NOTE]
-> Release builds are currently unsigned. On macOS you may need
-> `Control-click -> Open`. On Windows you may see a SmartScreen warning before
-> launch.
+[Download Ableton HUD](https://github.com/robhanlon22/ableton-hud/releases/latest) ·
+[Install the Max for Live device](#2-install-the-ableton-bridge) ·
+[Controls](#controls) · [Troubleshooting](#troubleshooting) ·
+[Develop locally](#develop-locally)
 
 <!-- README_SCREENSHOT_TABLE_START -->
 <table align="center">
@@ -113,195 +108,120 @@ A small desktop HUD for Ableton Live that shows the current clip position in
 </table>
 <!-- README_SCREENSHOT_TABLE_END -->
 
-## Table of contents
-
-- [What it does](#what-it-does)
-- [Quick start](#quick-start)
-- [Install the Ableton bridge](#2-install-the-ableton-bridge)
-- [Controls](#controls)
-- [Troubleshooting](#troubleshooting)
-- [Develop locally](#develop-locally)
-- [Project docs](#project-docs)
-- [License](#license)
-
-## What it does
-
-- shows the musical counter as `Bar:Beat:16th`
-- switches between `Elapsed` and `Remaining` timing
-- flashes the counter on beats, with a stronger downbeat flash
-- shows clip, track, and scene labels with Live colors
-- floats above other windows when needed
-- remembers window size, position, timing mode, compact mode, and window state
-
 ## Quick start
 
 ### 1. Download and launch the app
 
-macOS builds require macOS 13 (Ventura) or later.
+Choose the file for your system from [GitHub Releases](https://github.com/robhanlon22/ableton-hud/releases).
 
-Grab the latest release from GitHub Releases:
+- **macOS** — Unzip `Ableton-HUD-vX.Y.Z-mac-universal.zip` and open `Ableton HUD.app`.
+- **Windows** — Run `Ableton-HUD-vX.Y.Z-windows-x64-installer.exe`, then open Ableton HUD.
 
-- macOS:
-  `Ableton-HUD-vX.Y.Z-mac-universal.zip`
-- Windows:
-  `Ableton-HUD-vX.Y.Z-windows-x64-installer.exe`
+The builds are unsigned. macOS may require Control-click → Open, and
+Windows may display a SmartScreen warning.
 
-Optional checksum verification:
+<details>
+<summary>Verify a download with SHA-256</summary>
+
+Download the matching `.sha256` file to the same folder. Replace `vX.Y.Z`
+with your release tag and run the command there.
+
+On macOS, check that the result says `OK`.
 
 ```bash
 shasum -a 256 -c Ableton-HUD-vX.Y.Z-mac-universal.zip.sha256
 ```
+
+On Windows, compare the hash from PowerShell with the one in the checksum file.
 
 ```powershell
 Get-FileHash .\Ableton-HUD-vX.Y.Z-windows-x64-installer.exe -Algorithm SHA256
 Get-Content .\Ableton-HUD-vX.Y.Z-windows-x64-installer.exe.sha256
 ```
 
-Then launch the app:
-
-- macOS: unzip the archive and open `Ableton HUD.app`
-- Windows: run the installer, then launch `Ableton HUD`
+</details>
 
 ### 2. Install the Ableton bridge
 
-Ableton HUD does not talk to Live directly. It connects through the upstream
-`ableton-live` bridge device: `LiveAPI.amxd`.
+Both builds require Max for Live. Match `LiveAPI.amxd` to your HUD build.
+The links in the last column point to each bridge’s Live requirements.
 
-The upstream setup is simple:
+| HUD build                                                                | Device                                                                                                  | Bridge requirements                                                                |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [v0.1.7](https://github.com/robhanlon22/ableton-hud/releases/tag/v0.1.7) | [LiveAPI.amxd 12.1.1](https://github.com/ricardomatias/ableton-live/blob/v12.1.1/external/LiveAPI.amxd) | [Live 11](https://github.com/ricardomatias/ableton-live/tree/v12.1.1#requirements) |
+| Current source                                                           | [LiveAPI.amxd 12.4.0](https://github.com/ricardomatias/ableton-live/blob/v12.4.0/external/LiveAPI.amxd) | [Live 12](https://github.com/ricardomatias/ableton-live/tree/v12.4.0#requirements) |
 
-1. Get `LiveAPI.amxd`.
-   - If you are using the app as a release download, fetch
-     [`external/LiveAPI.amxd`](https://github.com/ricardomatias/ableton-live/tree/master/external)
-     from the upstream repository.
-   - If you are working from this repo after `pnpm install`, the file already
-     exists at `node_modules/ableton-live/external/LiveAPI.amxd`.
-2. Open Ableton Live. If you used an earlier bridge, replace the device in
-   each set with the updated `LiveAPI.amxd` from `ableton-live` 12.4.
-3. Drag `LiveAPI.amxd` onto any track.
-   - The upstream README explicitly says any track is fine.
-   - Putting it on the Master Track is a simple default.
-4. Leave the device loaded while using the HUD.
+On GitHub, choose **Download raw file**. If you ran `pnpm install`, use the
+copy in `node_modules/ableton-live/external/LiveAPI.amxd`.
 
-By default the HUD expects the bridge at:
-
-- host: `127.0.0.1`
-- port: `9001`
-- path: `/ableton-live`
-- full endpoint: `ws://127.0.0.1:9001/ableton-live`
-
-You can override host and port with:
-
-- `ABLETON_HUD_LIVE_HOST`
-- `ABLETON_HUD_LIVE_PORT`
+Drag the device onto any track in your Live set and leave it loaded while
+using the HUD. When upgrading to `LiveAPI.amxd` 12.4.0, replace the old device in
+each set.
 
 ### 3. Verify the connection
 
-With Ableton Live open and `LiveAPI.amxd` loaded:
-
-1. Start Ableton HUD.
-2. Start playback in Live.
-3. Confirm the counter advances and the clip/track/scene chips populate.
-
-If the HUD launches but shows a disconnected state, jump to
-[Troubleshooting](#troubleshooting).
+Launch a clip on the selected track. The counter should advance and flash
+on each beat, with a stronger flash on the downbeat. The labels show the
+clip, track and scene names in their Live colors when available.
 
 ## Controls
 
-- `Elapsed` / `Remaining`: switch counter direction
-- `FLOAT` / `NORMAL`: toggle always-on-top behavior
-- `UNLOCKED` / `LOCKED`: follow the selected track or keep the current track
-  pinned
-- `COLLAPSE DETAILS` / `EXPAND DETAILS`: switch between the full HUD and the
-  compact counter-only view
+Hover over an icon to see what clicking it will do.
+
+| Control               | Action                                                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Elapsed / Remaining   | Switch between time played and time left.                                                                                                 |
+| Padlock               | **Lock to current track** keeps that track on screen when you select another. **Follow selected track** resumes following your selection. |
+| Pin                   | **Allow normal stacking** lets other windows cover the HUD. **Keep on top** makes it float again.                                         |
+| Arrows on the counter | **Switch to compact view** hides the labels and footer. **Show full HUD** restores the expanded window.                                   |
+
+The HUD remembers these settings and the window's size and position between launches.
 
 ## Troubleshooting
 
-| Symptom                           | What to check                                                                                                                             |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Counter stays `0:0:0`             | Make sure Ableton Live is playing and `LiveAPI.amxd` is loaded in the current Live set.                                                   |
-| Status shows disconnected         | Confirm the bridge device is running at `127.0.0.1:9001` or update `ABLETON_HUD_LIVE_HOST` / `ABLETON_HUD_LIVE_PORT` to match your setup. |
-| The app launches but stays tiny   | Preferences are persisted. Click `EXPAND DETAILS` once and the next launch should keep the larger layout.                                 |
-| The bridge still will not connect | Reopen the Live set, reload `LiveAPI.amxd`, and confirm no other process is occupying the same bridge port.                               |
+- **Disconnected** — Check that `LiveAPI.amxd` is loaded in the open set.
+  The default address is `ws://127.0.0.1:9001/ableton-live`. If the device
+  uses a different host or port, set `ABLETON_HUD_LIVE_HOST` or
+  `ABLETON_HUD_LIVE_PORT` before launching the HUD. If it still fails,
+  reopen the set, reload the device and check for another process using that port.
+- **Counter stays at `0:0:0`** — Check that a clip is playing on the track
+  the HUD follows. Unlock the track if you want to follow a new selection.
+- **Only the counter appears** — Click the arrows in the corner of the
+  counter to show the full HUD.
 
 ## Develop locally
 
-### Requirements
-
-- Node.js 22.22.2+ on the 22.x release line, or 24.15.0+ on the 24.x release line
-- pnpm 12, using the version pinned in `package.json`
-- Ableton Live plus Max for Live if you want to test against a real Live
-  session
-
-### Install
+Use Node.js 22.22.2 or later on the 22.x line, or Node.js 24.15.0 or later.
+Use the pnpm 12 version pinned in [package.json](package.json). Current
+macOS builds require macOS 13 (Ventura) or later.
 
 ```bash
-pnpm install
-```
-
-### Run the app
-
-```bash
+pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-Debug mode with auto-selected inspector ports:
+Use `pnpm run dev:debug` to start the main and renderer debuggers on
+available ports. To test against Live, follow the
+[bridge setup](#2-install-the-ableton-bridge). Automated tests use a fake server.
+
+### Checks and builds
+
+Install [pre-commit](https://pre-commit.com/#installation) separately.
 
 ```bash
-pnpm run dev:debug
-```
-
-### Quality gates
-
-Start with the autofix pass:
-
-```bash
-pnpm run lint:fix
-```
-
-Then use the stricter checks as needed:
-
-```bash
-pnpm run lint
-pnpm test
-pnpm run typecheck
-pnpm run build
-pnpm run test:e2e
+pnpm exec playwright install chromium
 pre-commit run --all-files
+pnpm run test:e2e
 ```
 
-Useful notes:
-
-- `pnpm run lint` is the zero-warning lint gate.
-- `pnpm run typecheck` uses TypeScript 7's native compiler. ESLint uses the
-  TypeScript 6 compatibility API installed under the `typescript` package name.
-- `pnpm test` randomizes file order and in-file test order.
-- Reproduce a shuffled Vitest run with
-  `VITEST_SEQUENCE_SEED=<seed> pnpm test`.
-- `pnpm run test:e2e` builds the HUD and installs Electron before starting Playwright.
-
-### Build release targets locally
-
-```bash
-pnpm run dist:mac
-pnpm run dist:win
-```
+Run `pnpm run build` to compile the app. To package it, run `pnpm run dist:mac`
+on macOS or `pnpm run dist:win` on Windows.
 
 ## Project docs
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): runtime map and source-of-truth file
-  layout
-- [docs/QUALITY.md](docs/QUALITY.md): local gates, CI jobs, and reporting
-  expectations
-- [docs/product-specs/README.md](docs/product-specs/README.md): user-facing
-  behavior contracts
-
-CI summary:
-
-- pull requests and `main` run lint, unit tests, E2E, and build validation on
-  macOS and Windows
-- successful `main` pushes publish a merged Playwright report to GitHub Pages
-- `v*` tags publish the macOS zip and Windows installer as immutable release
-  assets
+- [HUD behavior](docs/product-specs/README.md) describes what the display and controls should do.
+- [Architecture](ARCHITECTURE.md) follows a Live event from the device to the counter.
+- [Quality checks](docs/QUALITY.md) cover individual commands, test reports and releases.
 
 ## License
 

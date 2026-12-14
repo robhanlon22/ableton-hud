@@ -70,24 +70,4 @@ function CardHeader(
   );
 }
 
-/**
- * Renders compact uppercase title text for cards.
- * @param properties - Card title props.
- * @returns The rendered card title element.
- */
-function CardTitle(
-  properties: Readonly<React.HTMLAttributes<HTMLDivElement>>,
-): React.JSX.Element {
-  const { className, ...restProperties } = properties;
-  return (
-    <div
-      className={cn(
-        "text-[11px] font-semibold uppercase tracking-[0.1em] text-ableton-muted",
-        className,
-      )}
-      {...restProperties}
-    />
-  );
-}
-
-export { Card, CardContent, CardFooter, CardHeader, CardTitle };
+export { Card, CardContent, CardFooter, CardHeader };

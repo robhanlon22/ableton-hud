@@ -26,31 +26,6 @@ const TRACK_INDEX = 0;
 const SLOT_INDEX = 0;
 
 /**
- * Represents a normalized websocket request sent to the fake Live server.
- */
-interface ParsedWireMessage {
-  /**
-   * Requested Live websocket action name.
-   */
-  action: string | undefined;
-
-  /**
-   * Raw action arguments from the websocket payload.
-   */
-  arguments_: Record<string, unknown>;
-
-  /**
-   * Live object path targeted by the request.
-   */
-  path: string;
-
-  /**
-   * Request identifier echoed back in the response.
-   */
-  uuid: string;
-}
-
-/**
  * Serves a deterministic fake Ableton Live websocket surface for E2E tests.
  */
 export class FakeAbletonLiveServer {
@@ -213,45 +188,6 @@ export class FakeAbletonLiveServer {
   }
 
   /**
-   * Dispatches a parsed websocket action to the matching handler.
-   * @param socket - Client socket that sent the request.
-   * @param message - Parsed websocket request payload.
-   * @returns Whether the action was handled.
-   */
-  private dispatchAction(
-    socket: WebSocket,
-    message: ParsedWireMessage,
-  ): boolean {
-    const { action, arguments_: arguments_, path, uuid } = message;
-    if (action === "call" || action === "callMultiple" || action === "set") {
-      this.sendSuccess(socket, uuid);
-      return true;
-    }
-
-    if (action === "children") {
-      this.handleChildren(socket, path, arguments_, uuid);
-      return true;
-    }
-
-    if (action === "get") {
-      this.handleGet(socket, path, arguments_, uuid);
-      return true;
-    }
-
-    if (action === "observe") {
-      this.handleObserve(socket, path, arguments_, uuid);
-      return true;
-    }
-
-    if (action === "removeObserver") {
-      this.handleRemoveObserver(socket, arguments_, uuid);
-      return true;
-    }
-
-    return false;
-  }
-
-  /**
    * Emits a property-change callback to matching observers.
    * @param path - Observed Live object path.
    * @param property - Observed property name.
@@ -379,23 +315,34 @@ export class FakeAbletonLiveServer {
    * @param raw - Raw websocket payload string.
    */
   private handleMessage(socket: WebSocket, raw: string): void {
-    const {
-      action,
-      args: arguments_ = {},
-      path = "",
-      uuid = "",
-    } = parseWireMessage(raw);
-    const parsedMessage: ParsedWireMessage = {
-      action,
-      arguments_,
-      path,
-      uuid,
-    };
-    if (this.dispatchAction(socket, parsedMessage)) {
-      return;
+    const { action, args: arguments_, path, uuid } = parseWireMessage(raw);
+    switch (action) {
+      case "call":
+      case "callMultiple":
+      case "set": {
+        this.sendSuccess(socket, uuid);
+        break;
+      }
+      case "children": {
+        this.handleChildren(socket, path, arguments_, uuid);
+        break;
+      }
+      case "get": {
+        this.handleGet(socket, path, arguments_, uuid);
+        break;
+      }
+      case "observe": {
+        this.handleObserve(socket, path, arguments_, uuid);
+        break;
+      }
+      case "removeObserver": {
+        this.handleRemoveObserver(socket, arguments_, uuid);
+        break;
+      }
+      default: {
+        this.sendError(socket, uuid, action);
+      }
     }
-
-    this.sendError(socket, uuid, parsedMessage.action);
   }
 
   /**

@@ -1,30 +1,20 @@
-import type { IndexMainRuntime } from "@main/app/__tests__/types";
-
 import {
-  createBridgeModuleMock,
-  createElectronModuleMock,
-  createFsModuleMock,
-  createPrefsModuleMock,
-} from "@main/app/__tests__/module-mocks";
-import { createIndexMainRuntime } from "@main/app/__tests__/runtime";
+  createIndexMainRuntime,
+  type IndexMainRuntime,
+} from "@main/app/__tests__/runtime";
 import {
   bootIndexMainModule,
-  cleanupIndexMainTestEnvironment,
-  emitDidFinishLoad,
-  resetIndexMainTestEnvironment,
-  resolveBridgeInstance,
   resolveIpcHandler,
-  resolveWindowInstance,
-  setProcessPlatform,
 } from "@main/app/__tests__/utilities";
 import { createDefaultHudState, HUD_CHANNELS } from "@shared/ipc";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setImmediate } from "node:timers/promises";
+import { beforeEach, expect, it } from "vitest";
 
 const COMPACT_HEIGHT = 130;
 const COMPACT_WIDTH = 300;
 const DEBUG_PORT = "9222";
-const PERSISTED_MOVE_SAVE_COUNT = 1;
+const COMPACT_AND_TOPMOST_SAVES = 3;
 const RENDERER_URL = "http://127.0.0.1:5173";
 const SESSION_DATA_DIRECTORY_NAME = "session-data";
 const SECOND_WINDOW_COUNT = 2;
@@ -32,21 +22,17 @@ const WINDOW_HEIGHT = 250;
 const WINDOW_WIDTH = 420;
 const WINDOW_X = 41;
 const WINDOW_Y = 42;
+const WINDOW_BOUNDS = {
+  height: WINDOW_HEIGHT,
+  width: WINDOW_WIDTH,
+  x: WINDOW_X,
+  y: WINDOW_Y,
+};
 
 let runtime: IndexMainRuntime;
 
-beforeEach(async () => {
+beforeEach(() => {
   runtime = createIndexMainRuntime();
-  await resetIndexMainTestEnvironment(runtime);
-  setProcessPlatform("linux");
-  vi.doMock("electron", () => createElectronModuleMock(runtime));
-  vi.doMock("@main/ableton-live-bridge", () => createBridgeModuleMock(runtime));
-  vi.doMock("@main/preferences", () => createPrefsModuleMock(runtime));
-  vi.doMock("node:fs", () => createFsModuleMock(runtime));
-});
-
-afterEach(async () => {
-  await cleanupIndexMainTestEnvironment(runtime);
 });
 
 it("boots app side effects and registers core IPC handlers", async () => {
@@ -58,25 +44,25 @@ it("boots app side effects and registers core IPC handlers", async () => {
     compactMode: false,
     mode: "remaining",
     trackLocked: true,
-    windowBounds: {
-      height: WINDOW_HEIGHT,
-      width: WINDOW_WIDTH,
-      x: WINDOW_X,
-      y: WINDOW_Y,
-    },
+    windowBounds: { ...WINDOW_BOUNDS },
   });
 
   // act
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
 
   // assert
-  const windowInstance = resolveWindowInstance(runtime);
-  emitDidFinishLoad(windowInstance);
-  expect(runtime.appendSwitchMock).toHaveBeenCalledWith(
+  const windowInstance = runtime.windows[0];
+  windowInstance.webContents.emit("did-finish-load");
+  expect(runtime.app.commandLine.appendSwitch).toHaveBeenCalledWith(
     "remote-debugging-port",
     DEBUG_PORT,
   );
-  expect(resolveBridgeInstance(runtime).start).toHaveBeenCalledTimes(1);
+  expect(runtime.app.whenReady).toHaveBeenCalledTimes(1);
+  expect(runtime.bridgeInstances[0].start).toHaveBeenCalledTimes(1);
+  expect(runtime.bridgeInstances[0]).toMatchObject({
+    mode: "remaining",
+    trackLocked: true,
+  });
   expect(windowInstance.loadURL).toHaveBeenCalledWith(RENDERER_URL);
   expect(runtime.ipcHandlers.has(HUD_CHANNELS.getInitialState)).toBe(true);
   expect(runtime.ipcHandlers.has(HUD_CHANNELS.setMode)).toBe(true);
@@ -91,21 +77,18 @@ it("boots app side effects and registers core IPC handlers", async () => {
 
 it("redirects Electron profile storage for e2e launches", async () => {
   // arrange
-  const endToEndUserDataPath = path.resolve(
-    "test-results",
-    "aosc-e2e-user-data",
-  );
+  const endToEndUserDataPath = path.resolve("test-results", "e2e-user-data");
   process.env.ABLETON_HUD_E2E_USER_DATA = endToEndUserDataPath;
 
   // act
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
 
   // assert
-  expect(runtime.appSetPathMock).toHaveBeenCalledWith(
+  expect(runtime.app.setPath).toHaveBeenCalledWith(
     "userData",
     endToEndUserDataPath,
   );
-  expect(runtime.appSetPathMock).toHaveBeenCalledWith(
+  expect(runtime.app.setPath).toHaveBeenCalledWith(
     "sessionData",
     path.join(endToEndUserDataPath, SESSION_DATA_DIRECTORY_NAME),
   );
@@ -116,7 +99,7 @@ it("applies an explicit e2e theme override", async () => {
   process.env.ABLETON_HUD_E2E_THEME = "dark";
 
   // act
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
 
   // assert
   expect(runtime.nativeTheme.themeSource).toBe("dark");
@@ -129,15 +112,10 @@ it("persists compact toggles and topmost changes", async () => {
     compactMode: false,
     mode: "remaining",
     trackLocked: true,
-    windowBounds: {
-      height: WINDOW_HEIGHT,
-      width: WINDOW_WIDTH,
-      x: WINDOW_X,
-      y: WINDOW_Y,
-    },
+    windowBounds: { ...WINDOW_BOUNDS },
   });
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
   const compactHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.setCompactView,
@@ -145,16 +123,6 @@ it("persists compact toggles and topmost changes", async () => {
   const toggleTopmostHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.toggleTopmost,
-  );
-  const prefSaveCallCountBeforeCompact = runtime.prefSaveMock.mock.calls.length;
-  windowInstance.setContentSize.mockImplementationOnce(
-    (width: number, height: number) => {
-      windowInstance.contentSize = [width, height];
-      windowInstance.bounds.width = width;
-      windowInstance.bounds.height = height;
-      windowInstance.emit("resize");
-      windowInstance.emit("move");
-    },
   );
 
   // act
@@ -171,8 +139,13 @@ it("persists compact toggles and topmost changes", async () => {
     COMPACT_WIDTH,
     COMPACT_HEIGHT,
   );
-  expect(runtime.prefSaveMock.mock.calls.length).toBeGreaterThan(
-    prefSaveCallCountBeforeCompact + 1,
+  expect(runtime.prefSaveMock).toHaveBeenCalledTimes(COMPACT_AND_TOPMOST_SAVES);
+  expect(runtime.prefSaveMock).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      compactMode: true,
+      windowBounds: WINDOW_BOUNDS,
+    }),
   );
   expect(windowInstance.setResizable).toHaveBeenLastCalledWith(true);
   expect(windowInstance.setPosition).toHaveBeenCalledWith(WINDOW_X, WINDOW_Y);
@@ -186,25 +159,21 @@ it("persists compact toggles and topmost changes", async () => {
     compactMode: false,
     mode: "remaining",
     trackLocked: true,
-    windowBounds: {
-      height: WINDOW_HEIGHT,
-      width: WINDOW_WIDTH,
-      x: WINDOW_X,
-      y: WINDOW_Y,
-    },
+    windowBounds: WINDOW_BOUNDS,
   });
 });
 
 it("stops the bridge on quit and recreates the window on activate", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
-  const bridgeInstance = resolveBridgeInstance(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
+  await bootIndexMainModule();
+  const bridgeInstance = runtime.bridgeInstances[0];
+  const windowInstance = runtime.windows[0];
 
   // act
-  await runtime.emitAppEvent("before-quit");
-  windowInstance.closed = true;
-  await runtime.emitAppEvent("activate");
+  runtime.app.emit("before-quit");
+  windowInstance.emit("closed");
+  runtime.app.emit("activate");
+  await setImmediate();
 
   // assert
   expect(bridgeInstance.stop).toHaveBeenCalledTimes(1);
@@ -213,8 +182,8 @@ it("stops the bridge on quit and recreates the window on activate", async () => 
 
 it("persists unsuppressed move events from the main window", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
   runtime.prefSaveMock.mockClear();
 
   // act
@@ -222,24 +191,24 @@ it("persists unsuppressed move events from the main window", async () => {
   await Promise.resolve();
 
   // assert
-  expect(runtime.prefSaveMock).toHaveBeenCalledTimes(PERSISTED_MOVE_SAVE_COUNT);
+  expect(runtime.prefSaveMock).toHaveBeenCalledTimes(1);
 });
 
 it("quits the app when all windows close on non-darwin platforms", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
 
   // act
-  await runtime.emitAppEvent("window-all-closed");
+  runtime.app.emit("window-all-closed");
 
   // assert
-  expect(runtime.appQuitMock).toHaveBeenCalledTimes(1);
+  expect(runtime.app.quit).toHaveBeenCalledTimes(1);
 });
 
 it("forwards mode and track-lock IPC requests to the bridge", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
-  const bridgeInstance = resolveBridgeInstance(runtime);
+  await bootIndexMainModule();
+  const bridgeInstance = runtime.bridgeInstances[0];
   const setModeHandler = resolveIpcHandler(runtime, HUD_CHANNELS.setMode);
   const toggleTrackLockHandler = resolveIpcHandler(
     runtime,

@@ -1,8 +1,8 @@
 import type { HudState } from "@shared/types";
 
-export const DOWNBEAT_LAST_BAR_FLASH_MS = 320;
-export const EMPHASIZED_FLASH_MS = 230;
-export const STANDARD_FLASH_MS = 150;
+const DOWNBEAT_LAST_BAR_FLASH_MS = 320;
+const EMPHASIZED_FLASH_MS = 230;
+const STANDARD_FLASH_MS = 150;
 
 /**
  * Computes flash animation duration for the current musical position.

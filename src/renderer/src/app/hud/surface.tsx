@@ -58,35 +58,21 @@ export interface HudSurfaceProperties {
   state: HudState;
 }
 
-/**
- * Props for the counter panel rendered in full and compact layouts.
- */
-interface CounterPanelProperties {
-  /** Ref used to measure the compact counter panel. */
-  compactPanelRef: Ref<HTMLDivElement>;
-  /** Whether the HUD is currently rendering its compact layout. */
-  isCompactView: boolean;
-  /** Whether the beat flash accent should be active. */
-  isFlashActive: boolean;
-  /** Toggles compact mode. */
-  onToggleCompactView: () => void;
-  /** Current validated HUD state. */
-  state: HudState;
-}
+/** Both layouts share the same counter and compact toggle. */
+type CounterPanelProperties = Pick<
+  HudSurfaceProperties,
+  | "compactPanelRef"
+  | "isCompactView"
+  | "isFlashActive"
+  | "onToggleCompactView"
+  | "state"
+>;
 
-/**
- * Props for the HUD control button row.
- */
-interface HudControlsProperties {
-  /** Toggles between elapsed and remaining counter modes. */
-  onToggleMode: () => void;
-  /** Toggles the always-on-top preference. */
-  onToggleTopmost: () => void;
-  /** Toggles track-lock state. */
-  onToggleTrackLock: () => void;
-  /** Current validated HUD state. */
-  state: HudState;
-}
+/** Controls available in full view. */
+type HudControlsProperties = Pick<
+  HudSurfaceProperties,
+  "onToggleMode" | "onToggleTopmost" | "onToggleTrackLock" | "state"
+>;
 
 /**
  * Props for a metadata pill showing clip, track, or scene information.
@@ -108,14 +94,6 @@ interface ModeControlProperties {
   buttonClassName: string;
   /** Tooltip copy describing the mode toggle action. */
   tooltipContent: string;
-}
-
-/**
- * Props for the transport-status badge rendered in the HUD header.
- */
-interface StatusBadgeProperties {
-  /** Current validated HUD state. */
-  state: HudState;
 }
 
 /**
@@ -218,6 +196,9 @@ const CounterPanel = (
     onToggleCompactView,
     state,
   } = properties;
+  const compactLabel = isCompactView
+    ? "Show full HUD"
+    : "Switch to compact view";
 
   return (
     <div
@@ -228,13 +209,11 @@ const CounterPanel = (
       <Tooltip
         align="end"
         className="absolute right-2 top-2 z-10"
-        content={isCompactView ? "Show full HUD" : "Switch to compact view"}
+        content={compactLabel}
         side="bottom"
       >
         <Button
-          aria-label={
-            isCompactView ? "Show full HUD" : "Switch to compact view"
-          }
+          aria-label={compactLabel}
           className="h-6 w-6 rounded-full border border-ableton-border bg-transparent p-0 text-ableton-muted transition-colors hover:border-zinc-500 hover:bg-transparent hover:text-ableton-text"
           data-testid="compact-toggle"
           onClick={onToggleCompactView}
@@ -291,6 +270,12 @@ const HudControls = (
   const { onToggleMode, onToggleTopmost, onToggleTrackLock, state } =
     properties;
   const modeControl = modeControlProperties(state.mode);
+  const trackLockLabel = state.trackLocked
+    ? "Follow selected track"
+    : "Lock to current track";
+  const topmostLabel = state.alwaysOnTop
+    ? "Allow normal stacking"
+    : "Keep on top";
 
   return (
     <div className="flex w-full items-center gap-2">
@@ -304,17 +289,9 @@ const HudControls = (
           {modeLabel(state.mode)}
         </Button>
       </Tooltip>
-      <Tooltip
-        content={
-          state.trackLocked ? "Follow selected track" : "Lock to current track"
-        }
-      >
+      <Tooltip content={trackLockLabel}>
         <Button
-          aria-label={
-            state.trackLocked
-              ? "Follow selected track"
-              : "Lock to current track"
-          }
+          aria-label={trackLockLabel}
           className={
             state.trackLocked
               ? "h-7 w-7 rounded-full border border-amber-400/80 bg-amber-400/20 p-0 text-amber-300 transition-colors hover:bg-amber-400/30"
@@ -331,13 +308,9 @@ const HudControls = (
           )}
         </Button>
       </Tooltip>
-      <Tooltip
-        content={state.alwaysOnTop ? "Allow normal stacking" : "Keep on top"}
-      >
+      <Tooltip content={topmostLabel}>
         <Button
-          aria-label={
-            state.alwaysOnTop ? "Allow normal stacking" : "Keep on top"
-          }
+          aria-label={topmostLabel}
           className={
             state.alwaysOnTop
               ? "h-7 w-7 rounded-full border border-cyan-400/80 bg-cyan-400/20 p-0 text-cyan-300 transition-colors hover:bg-cyan-400/30"
@@ -392,7 +365,7 @@ const MetadataPill = (
  * @returns The status badge.
  */
 const StatusBadge = (
-  properties: Readonly<StatusBadgeProperties>,
+  properties: Readonly<Pick<HudSurfaceProperties, "state">>,
 ): React.JSX.Element => {
   const { state } = properties;
   const status = statusKind(state);
@@ -408,7 +381,7 @@ const StatusBadge = (
             : "h-6 w-6 justify-center px-0 py-0"
         }
         data-testid="status-badge"
-        variant={statusVariant(state)}
+        variant={statusVariant(status, state.isLastBar)}
       >
         {statusIcon(status)}
         {disconnected && <span>Disconnected</span>}

@@ -2,17 +2,12 @@ import {
   createSession,
   flushMicrotasks,
   rejected,
-  resetBridgeTestEnvironment,
 } from "@main/ableton-live-bridge/__tests__/test-support";
-import { beforeEach, expect, it, vi } from "vitest";
-
-beforeEach(() => {
-  resetBridgeTestEnvironment();
-});
+import { expect, it, vi } from "vitest";
 
 it("swallows rejected cleanup callbacks while clearing observer groups", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const successfulCleanup = vi.fn(() => Promise.resolve());
   const failingCleanup = vi.fn(() => rejected(new Error("cleanup-failed")));
   const cleanups = [successfulCleanup, failingCleanup];
@@ -27,9 +22,9 @@ it("swallows rejected cleanup callbacks while clearing observer groups", async (
   expect(cleanups).toEqual([]);
 });
 
-it("swallows live disconnect failures during stop", async () => {
+it("swallows live disconnect failures during stop", () => {
   // arrange
-  const { harness, session } = await createSession();
+  const { harness, session } = createSession();
   const disconnectError = new Error("not-connected");
   harness.instance.disconnect.mockImplementation(() => {
     throw disconnectError;

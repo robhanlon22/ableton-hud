@@ -1,10 +1,12 @@
+import type { HudApi } from "@preload/hud-api";
+import type { HudSurfaceProperties } from "@renderer/app/hud/surface";
 import type { HudMode, HudState } from "@shared/types";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { createDefaultHudState } from "@shared/ipc";
 import { useEffect, useRef, useState } from "react";
 
-import { getHudApi, type HudApi } from "./api";
+import { getHudApi } from "./api";
 import { flashDuration } from "./timing";
 
 const COMPACT_FALLBACK_HEIGHT = 1;
@@ -13,47 +15,9 @@ const COMPACT_MAX_WIDTH = 370;
 const COMPACT_MIN_WIDTH = 320;
 const COUNTER_CHARACTER_WIDTH = 52;
 
-/**
- * Captures the inputs required to manage beat flash effects.
- */
-interface BeatFlashLifecycleOptions {
-  /** Latest beat-flash token. */
-  beatFlashToken: number;
-  /** Whether the current beat is the downbeat. */
-  isDownbeat: boolean;
-  /** Whether the counter is currently in its last visible bar. */
-  isLastBar: boolean;
-  /** Ref holding the previous beat flash token. */
-  lastFlashTokenReference: RefObject<number>;
-  /** React state setter for flash visibility. */
-  setIsFlashActive: (enabled: boolean) => void;
-}
-
 /** React clears the panel ref when it unmounts. */
 // eslint-disable-next-line unicorn/no-null -- React assigns null to detached DOM refs.
 type CompactPanelReference = RefObject<HTMLDivElement | null>;
-
-/**
- * Captures the inputs required to manage compact resize effects.
- */
-interface CompactResizeLifecycleOptions extends CompactResizeRequest {
-  /** Whether compact mode is currently active. */
-  isCompactView: boolean;
-}
-
-/**
- * Captures the inputs required to schedule a compact-mode resize.
- */
-interface CompactResizeRequest {
-  /** Ref for measuring the compact counter panel. */
-  compactPanelReference: CompactPanelReference;
-  /** Current counter text used to derive compact width. */
-  counterText: string;
-  /** Ref holding the last sent compact size. */
-  lastCompactSizeReference: RefObject<CompactSize | undefined>;
-  /** Records the requested layout until the main process confirms it. */
-  setRequestedCompactView: (enabled: boolean) => void;
-}
 
 /**
  * Stores the last compact window size sent to the main process.
@@ -66,32 +30,10 @@ interface CompactSize {
 }
 
 /**
- * Aggregates renderer HUD state, refs, and UI event handlers for the app shell.
- */
-interface HudAppState {
-  /** Ref for measuring the compact counter panel. */
-  compactPanelRef: CompactPanelReference;
-  /** Whether the HUD is currently rendering its compact layout. */
-  isCompactView: boolean;
-  /** Whether the transient beat flash is active. */
-  isFlashActive: boolean;
-  /** Toggles compact mode and requests the matching resize. */
-  onToggleCompactView: () => void;
-  /** Switches between elapsed and remaining counter modes. */
-  onToggleMode: () => void;
-  /** Toggles the always-on-top window preference. */
-  onToggleTopmost: () => void;
-  /** Toggles track-lock state for the selected track. */
-  onToggleTrackLock: () => void;
-  /** Current validated HUD state. */
-  state: HudState;
-}
-
-/**
  * Builds the renderer-side HUD state model and toggle handlers.
  * @returns The current HUD state and UI callbacks.
  */
-export const useHudAppState = (): HudAppState => {
+export const useHudAppState = (): HudSurfaceProperties => {
   // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers should end in `Ref`.
   const compactPanelElementRef = useRef<HTMLDivElement>(null);
   const [hudState, setHudState] = useState<HudState>(() =>
@@ -99,28 +41,14 @@ export const useHudAppState = (): HudAppState => {
   );
   const [requestedCompactView, setRequestedCompactView] = useState<boolean>();
   const isCompactView = requestedCompactView ?? hudState.compactView;
-  const [isFlashActive, setIsFlashActive] = useState(false);
-  // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers must end in `Ref`.
-  const lastFlashTokenReferenceRef = useRef(-1);
-  // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers must end in `Ref`.
-  const lastCompactSizeReferenceRef = useRef<CompactSize | undefined>(
-    undefined,
-  );
+  const isFlashActive = useBeatFlash(hudState);
 
-  useBeatFlashLifecycle({
-    beatFlashToken: hudState.beatFlashToken,
-    isDownbeat: hudState.isDownbeat,
-    isLastBar: hudState.isLastBar,
-    lastFlashTokenReference: lastFlashTokenReferenceRef,
-    setIsFlashActive,
-  });
-  useCompactResizeLifecycle({
-    compactPanelReference: compactPanelElementRef,
-    counterText: hudState.counterText,
+  useCompactResize(
+    compactPanelElementRef,
+    hudState.counterText,
     isCompactView,
-    lastCompactSizeReference: lastCompactSizeReferenceRef,
     setRequestedCompactView,
-  });
+  );
   useHudStateSubscription(setHudState, setRequestedCompactView);
 
   /**
@@ -128,7 +56,7 @@ export const useHudAppState = (): HudAppState => {
    */
   const onToggleCompactView = (): void => {
     if (isCompactView) {
-      disableCompactView(setRequestedCompactView);
+      setRequestedCompactView(false);
       void getHudApi().setCompactView({ enabled: false });
       return;
     }
@@ -158,24 +86,6 @@ export const useHudAppState = (): HudAppState => {
 };
 
 /**
- * Enables the transient beat flash state.
- * @param setIsFlashActive - React state setter for flash visibility.
- */
-const activateFlash = (setIsFlashActive: (enabled: boolean) => void): void => {
-  setIsFlashActive(true);
-};
-
-/**
- * Clears local compact-mode state after a failed or explicit exit transition.
- * @param setRequestedCompactView - Records the requested layout until the main process confirms it.
- */
-const disableCompactView = (
-  setRequestedCompactView: (enabled: boolean) => void,
-): void => {
-  setRequestedCompactView(false);
-};
-
-/**
  * Loads the initial HUD state from the preload API with a local fallback.
  * @param hudApi - The validated preload API surface.
  * @returns The initial HUD state snapshot for the renderer.
@@ -186,46 +96,6 @@ const loadInitialHudState = async (hudApi: HudApi): Promise<HudState> => {
   } catch {
     return createDefaultHudState();
   }
-};
-
-/**
- * Schedules a compact-mode resize request after the next layout frame.
- * @param options - The compact resize inputs for the current frame.
- * @returns The queued animation-frame id.
- */
-const requestCompactResize = (options: CompactResizeRequest): number => {
-  const {
-    compactPanelReference,
-    counterText,
-    lastCompactSizeReference,
-    setRequestedCompactView,
-  } = options;
-
-  return globalThis.requestAnimationFrame(() => {
-    const nextCompactSize = {
-      height: resolveCompactHeight(compactPanelReference.current),
-      width: resolveCompactWidth(counterText),
-    };
-    const lastCompactSize = lastCompactSizeReference.current;
-    if (
-      nextCompactSize.height === lastCompactSize?.height &&
-      nextCompactSize.width === lastCompactSize.width
-    ) {
-      return;
-    }
-
-    lastCompactSizeReference.current = nextCompactSize;
-    void getHudApi()
-      .setCompactView({
-        enabled: true,
-        height: nextCompactSize.height,
-        width: nextCompactSize.width,
-      })
-      .catch(() => {
-        lastCompactSizeReference.current = undefined;
-        disableCompactView(setRequestedCompactView);
-      });
-  });
 };
 
 /**
@@ -255,7 +125,7 @@ const resolveCompactWidth = (counterText: string): number => {
     COMPACT_MAX_WIDTH,
     Math.max(
       COMPACT_MIN_WIDTH,
-      Math.ceil((counterText.length + 1) * COUNTER_CHARACTER_WIDTH),
+      (counterText.length + 1) * COUNTER_CHARACTER_WIDTH,
     ),
   );
 };
@@ -275,26 +145,23 @@ const toggleTrackLock = (): void => {
 };
 
 /**
- * Tracks beat-flash tokens and clears the flash after the computed duration.
- * @param options - The beat flash inputs for the current render.
+ * Flashes once per beat, even when Live sends several updates within a beat.
+ * @param state - Snapshot containing the beat token and musical position.
+ * @returns Whether the counter should show a beat flash.
  */
-const useBeatFlashLifecycle = (options: BeatFlashLifecycleOptions): void => {
-  const {
-    beatFlashToken,
-    isDownbeat,
-    isLastBar,
-    lastFlashTokenReference,
-    setIsFlashActive,
-  } = options;
+function useBeatFlash(state: HudState): boolean {
+  const { beatFlashToken, isDownbeat, isLastBar } = state;
+  const [isFlashActive, setIsFlashActive] = useState(false);
+  // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers must end in `Ref`.
+  const lastFlashTokenRef = useRef(-1);
 
   useEffect(() => {
-    if (beatFlashToken === lastFlashTokenReference.current) {
+    if (beatFlashToken === lastFlashTokenRef.current) {
       return;
     }
 
-    lastFlashTokenReference.current = beatFlashToken;
-    activateFlash(setIsFlashActive);
-
+    lastFlashTokenRef.current = beatFlashToken;
+    setIsFlashActive(true);
     const timer = globalThis.setTimeout(() => {
       setIsFlashActive(false);
     }, flashDuration({ isDownbeat, isLastBar }));
@@ -302,54 +169,55 @@ const useBeatFlashLifecycle = (options: BeatFlashLifecycleOptions): void => {
     return () => {
       globalThis.clearTimeout(timer);
     };
-  }, [
-    beatFlashToken,
-    isDownbeat,
-    isLastBar,
-    lastFlashTokenReference,
-    setIsFlashActive,
-  ]);
-};
+  }, [beatFlashToken, isDownbeat, isLastBar]);
+
+  return isFlashActive;
+}
 
 /**
- * Recomputes compact-mode bounds whenever the compact counter content changes.
- * @param options - The compact resize inputs for the current render.
+ * Measures the compact counter after layout and sends changed sizes to main.
+ * @param panel - The counter panel to measure.
+ * @param counterText - Displayed text that determines the window width.
+ * @param isCompactView - Whether to resize the window.
+ * @param setRequestedCompactView - Restores full view if the resize fails.
  */
-const useCompactResizeLifecycle = (
-  options: CompactResizeLifecycleOptions,
-): void => {
-  const {
-    compactPanelReference,
-    counterText,
-    isCompactView,
-    lastCompactSizeReference,
-    setRequestedCompactView,
-  } = options;
+function useCompactResize(
+  panel: CompactPanelReference,
+  counterText: string,
+  isCompactView: boolean,
+  setRequestedCompactView: (enabled: boolean) => void,
+): void {
+  // eslint-disable-next-line unicorn/name-replacements -- React ref identifiers must end in `Ref`.
+  const lastSizeRef = useRef<CompactSize | undefined>(undefined);
 
   useEffect(() => {
     if (!isCompactView) {
-      lastCompactSizeReference.current = undefined;
+      lastSizeRef.current = undefined;
       return;
     }
 
-    const frameId = requestCompactResize({
-      compactPanelReference,
-      counterText,
-      lastCompactSizeReference,
-      setRequestedCompactView,
+    const frameId = globalThis.requestAnimationFrame(() => {
+      const height = resolveCompactHeight(panel.current);
+      const width = resolveCompactWidth(counterText);
+      const previous = lastSizeRef.current;
+      if (height === previous?.height && width === previous.width) {
+        return;
+      }
+
+      lastSizeRef.current = { height, width };
+      void getHudApi()
+        .setCompactView({ enabled: true, height, width })
+        .catch(() => {
+          lastSizeRef.current = undefined;
+          setRequestedCompactView(false);
+        });
     });
 
     return () => {
       globalThis.cancelAnimationFrame(frameId);
     };
-  }, [
-    compactPanelReference,
-    counterText,
-    isCompactView,
-    lastCompactSizeReference,
-    setRequestedCompactView,
-  ]);
-};
+  }, [panel, counterText, isCompactView, setRequestedCompactView]);
+}
 
 /**
  * Subscribes the renderer to HUD state pushes from the preload API.

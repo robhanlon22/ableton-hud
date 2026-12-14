@@ -5,11 +5,10 @@ import {
   createCleanupMock,
   createLiveTrack,
   createSession,
-  resetBridgeTestEnvironment,
   resolved,
 } from "@main/ableton-live-bridge/__tests__/test-support";
 import { MAX_RGB_COLOR } from "@main/ableton-live-bridge/types";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const CURRENT_TRACK_INDEX = 12;
 const INITIAL_PLAYING_SLOT_INDEX = 3;
@@ -20,55 +19,13 @@ const NEXT_PLAYING_SLOT_INDEX = 5;
 const OBSERVER_IGNORED_SLOT_INDEX = 8;
 const OBSERVER_IGNORED_TRACK_INDEX = 7;
 const OBSERVER_NAME_VALUE = 9876;
-const PATH_TRACK_ID = 42;
-const PATH_TRACK_INDEX = 3;
 const PENDING_TRACK_INDEX = 4;
-const RAW_PATH_TRACK_ID = 77;
-const RAW_PATH_TRACK_INDEX = 11;
-const SECONDARY_PATH_TRACK_INDEX = 5;
-const SECONDARY_RAW_PATH_TRACK_INDEX = 6;
 const SLOT_LOOKUP_TRACK_INDEX = 6;
 const UPDATED_TRACK_INDEX = 1;
-const UNKNOWN_TRACK_ID = 19;
 
-beforeEach(() => {
-  resetBridgeTestEnvironment();
-});
-
-it("resolves track indexes from ids and path payloads", async () => {
+it("tracks pending selection while locked and applies matching selections", () => {
   // arrange
-  const { session } = await createSession();
-  session.access.safeSongTracks = vi.fn(() =>
-    resolved([
-      createLiveTrack({ id: PATH_TRACK_ID, path: "live_set tracks 3" }),
-      createLiveTrack({ raw: { id: "77", path: "live_set tracks 11" } }),
-    ]),
-  );
-
-  // act
-  const directIdIndex = await session.resolveTrackIndex(PATH_TRACK_ID);
-  const rawIdIndex = await session.resolveTrackIndex(RAW_PATH_TRACK_ID);
-  const missingIdIndex = await session.resolveTrackIndex(UNKNOWN_TRACK_ID);
-  const directPathIndex = await session.resolveTrackIndex({
-    path: "live_set tracks 5",
-  });
-  const rawPathIndex = await session.resolveTrackIndex({
-    raw: { path: "live_set tracks 6" },
-  });
-  const invalidPathIndex = await session.resolveTrackIndex({ path: "x y z" });
-
-  // assert
-  expect(directIdIndex).toBe(PATH_TRACK_INDEX);
-  expect(rawIdIndex).toBe(RAW_PATH_TRACK_INDEX);
-  expect(missingIdIndex).toBe(UNKNOWN_TRACK_ID);
-  expect(directPathIndex).toBe(SECONDARY_PATH_TRACK_INDEX);
-  expect(rawPathIndex).toBe(SECONDARY_RAW_PATH_TRACK_INDEX);
-  expect(invalidPathIndex).toBe(-1);
-});
-
-it("tracks pending selection while locked and applies matching selections", async () => {
-  // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const applySpy = vi
     .spyOn(session, "applySelectedTrack")
     .mockImplementation(() => resolved());
@@ -87,7 +44,7 @@ it("tracks pending selection while locked and applies matching selections", asyn
 
 it("applies the selected track and wires observer updates", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const listeners = new Map<TrackProperty, Observer>();
   const track = createLiveTrack({
     get: vi.fn((property: TrackProperty) => {
@@ -128,7 +85,7 @@ it("applies the selected track and wires observer updates", async () => {
 
 it("returns early when applySelectedTrack receives the current selection", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const getTrackSpy = vi.spyOn(session.access, "getTrack");
   session.selectedTrack = CURRENT_TRACK_INDEX;
 
@@ -141,7 +98,7 @@ it("returns early when applySelectedTrack receives the current selection", async
 
 it("returns early when the track token changes before the track resolves", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const track = createLiveTrack();
   const trackGetSpy = vi.spyOn(session.access, "safeTrackGet");
   session.access.getTrack = vi.fn(() => {
@@ -158,7 +115,7 @@ it("returns early when the track token changes before the track resolves", async
 
 it("keeps the selected track when the resolved track is missing", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   session.access.getTrack = vi.fn(() => resolved());
 
   // act
@@ -170,7 +127,7 @@ it("keeps the selected track when the resolved track is missing", async () => {
 
 it("returns early when the token changes after the slot lookup", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const slotSpy = vi
     .spyOn(session, "handlePlayingSlot")
     .mockImplementation(() => resolved());
@@ -197,7 +154,7 @@ it("returns early when the token changes after the slot lookup", async () => {
 
 it("returns early when the token changes during selected-track snapshot sync", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const track = createLiveTrack({
     get: vi.fn((property: TrackProperty) => {
       if (property === "name") {
@@ -226,7 +183,7 @@ it("returns early when the token changes during selected-track snapshot sync", a
 
 it("returns early when the token changes during track observer registration", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const track = createLiveTrack({
     get: vi.fn((property: TrackProperty) =>
       resolved(property === "playing_slot_index" ? SLOT_LOOKUP_TRACK_INDEX : 1),
@@ -253,7 +210,7 @@ it("returns early when the token changes during track observer registration", as
 
 it("ignores observer callbacks after the selection changes", async () => {
   // arrange
-  const { session } = await createSession();
+  const { session } = createSession();
   const listeners = new Map<TrackProperty, Observer>();
   const track = createLiveTrack({
     get: vi.fn(() => resolved(1)),

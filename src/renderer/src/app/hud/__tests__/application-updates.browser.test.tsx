@@ -1,14 +1,15 @@
 import {
-  installResolvedHudApiMock,
+  installHudApiMock,
   makeHudState,
-  makeMetadataPlaceholderHudState,
 } from "@renderer/app/hud/__tests__/application-browser-support";
+import { createDefaultHudState } from "@shared/ipc";
 import { afterEach, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 
 import { HudApp } from "..";
-import { STANDARD_FLASH_MS } from "../timing";
+
+const REGULAR_BEAT_MS = 150;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -16,18 +17,14 @@ afterEach(() => {
 
 it("applies incoming state updates immediately", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({ counterText: "1:1:1" }),
-  );
+  const { emit } = installHudApiMock();
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "1:1:1",
-    );
-  });
-  hudApi.emit(
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("1:1:1");
+  emit(
     makeHudState({
       clipColor: 0xaa_bb_cc,
       clipIndex: 4,
@@ -48,23 +45,21 @@ it("applies incoming state updates immediately", async () => {
 
 it("clears clip color immediately when incoming clip color is absent", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
+  const { emit } = installHudApiMock(
     makeHudState({ clipColor: 0x11_22_33, counterText: "2:2:2" }),
   );
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "2:2:2",
-    );
-  });
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("2:2:2");
   await vi.waitFor(() => {
     expect(page.getByTestId("clip-pill").element().style.backgroundColor).toBe(
       "rgb(17, 34, 51)",
     );
   });
-  hudApi.emit(makeMetadataPlaceholderHudState({ counterText: "2:2:3" }));
+  emit({ ...createDefaultHudState(), connected: true, counterText: "2:2:3" });
 
   // assert
   await vi.waitFor(() => {
@@ -80,108 +75,73 @@ it("clears clip color immediately when incoming clip color is absent", async () 
 it("keeps the flash timeout active across same-token HUD updates", async () => {
   // arrange
   vi.useFakeTimers();
-  const hudApi = installResolvedHudApiMock(
+  const { emit } = installHudApiMock(
     makeHudState({
       beatFlashToken: 5,
       counterText: "4:1:1",
-      isDownbeat: false,
-      isLastBar: false,
     }),
   );
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "4:1:1",
-    );
-  });
-  const counterPanelClassNameBefore =
-    page.getByTestId("counter-panel").element().getAttribute("class") ?? "";
-  hudApi.emit(
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("4:1:1");
+  const panel = page.getByTestId("counter-panel");
+  await expect.element(panel).toHaveClass("border-[#4a5a45]");
+  emit(
     makeHudState({
       beatFlashToken: 5,
       counterText: "4:1:2",
-      isDownbeat: false,
-      isLastBar: false,
     }),
   );
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "4:1:2",
-    );
-  });
-  await vi.advanceTimersByTimeAsync(STANDARD_FLASH_MS);
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("4:1:2");
+  await vi.advanceTimersByTimeAsync(REGULAR_BEAT_MS);
 
   // assert
-  expect(counterPanelClassNameBefore).toContain("border-[#4a5a45]");
-  await vi.waitFor(() => {
-    const counterPanelClassNameAfter =
-      page.getByTestId("counter-panel").element().getAttribute("class") ?? "";
-    expect(counterPanelClassNameAfter).not.toContain("border-[#4a5a45]");
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "4:1:2",
-    );
-  });
+  await expect.element(panel).not.toHaveClass("border-[#4a5a45]");
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("4:1:2");
 });
 
 it("retriggers flash when beatFlashToken changes", async () => {
   // arrange
   vi.useFakeTimers();
-  const hudApi = installResolvedHudApiMock(
+  const { emit } = installHudApiMock(
     makeHudState({
       beatFlashToken: 5,
       counterText: "4:1:1",
-      isDownbeat: false,
-      isLastBar: false,
     }),
   );
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "4:1:1",
-    );
-  });
-  await vi.advanceTimersByTimeAsync(STANDARD_FLASH_MS);
-  await vi.waitFor(() => {
-    const counterPanelClassName =
-      page.getByTestId("counter-panel").element().getAttribute("class") ?? "";
-    expect(counterPanelClassName).not.toContain("border-[#4a5a45]");
-  });
-  hudApi.emit(
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("4:1:1");
+  await vi.advanceTimersByTimeAsync(REGULAR_BEAT_MS);
+  const panel = page.getByTestId("counter-panel");
+  await expect.element(panel).not.toHaveClass("border-[#4a5a45]");
+  emit(
     makeHudState({
       beatFlashToken: 6,
       counterText: "4:1:2",
-      isDownbeat: false,
-      isLastBar: false,
     }),
   );
 
   // assert
-  await vi.waitFor(() => {
-    const counterPanelClassName =
-      page.getByTestId("counter-panel").element().getAttribute("class") ?? "";
-    expect(counterPanelClassName).toContain("border-[#4a5a45]");
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "4:1:2",
-    );
-  });
+  await expect.element(panel).toHaveClass("border-[#4a5a45]");
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("4:1:2");
 });
 
 it("transitions status and metadata through disconnect and reconnect updates", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({
-      clipName: "Clip A",
-      connected: true,
-      counterText: "3:2:1",
-      isPlaying: true,
-      sceneName: "Scene A",
-      trackName: "Track A",
-    }),
-  );
+  const { emit } = installHudApiMock(makeHudState({ counterText: "3:2:1" }));
 
   // act
   await render(<HudApp />);
@@ -193,13 +153,7 @@ it("transitions status and metadata through disconnect and reconnect updates", a
       "Track A",
     );
   });
-  hudApi.emit(
-    makeMetadataPlaceholderHudState({
-      connected: false,
-      counterText: "0:0:0",
-      isPlaying: false,
-    }),
-  );
+  emit(createDefaultHudState());
   await vi.waitFor(() => {
     expect(page.getByLabelText("Disconnected").element()).toBeInstanceOf(
       HTMLElement,
@@ -217,12 +171,10 @@ it("transitions status and metadata through disconnect and reconnect updates", a
       page.getByTestId("counter-text").element().getAttribute("class"),
     ).toContain("text-zinc-500");
   });
-  hudApi.emit(
+  emit(
     makeHudState({
       clipName: "Clip B",
-      connected: true,
       counterText: "9:1:2",
-      isPlaying: true,
       sceneName: "Scene B",
       trackName: "Track B",
     }),

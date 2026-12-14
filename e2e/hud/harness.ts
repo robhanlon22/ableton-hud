@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- shared Electron E2E harness keeps related launch and screenshot helpers together. */
-import { expect, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,10 +15,6 @@ import { z } from "zod";
 const MAIN_ENTRY = path.resolve(process.cwd(), "out/main/index.js");
 const PROFILE_DIR_PREFIX = "ableton-hud-playwright-home-";
 const HUD_BOOTSTRAP_WAIT_MS = 300;
-const ASCII_DIGIT_NINE_CODE_POINT = 57;
-const ASCII_DIGIT_ZERO_CODE_POINT = 48;
-const ASCII_LOWERCASE_Z_CODE_POINT = 122;
-const ASCII_LOWERCASE_A_CODE_POINT = 97;
 const SCREENSHOT_ARTIFACT_INDEX_WIDTH = 2;
 const SCREENSHOT_FRAME_SETTLE_RAF_COUNT = 2;
 const SCREENSHOT_FRAME_SETTLE_DELAY_MS = 100;
@@ -34,7 +30,6 @@ const WINDOWS_SCREENSHOT_SCRIPT = path.resolve(
 );
 
 const ignoreLaunchCleanupError = String;
-const ignoreScreenshotError = String;
 const execFileAsync = promisify(execFile);
 
 const persistedPrefsSchema = z.object({
@@ -49,46 +44,6 @@ const persistedPrefsSchema = z.object({
     })
     .optional(),
 });
-
-/**
- * Configures optional CI artifact capture during HUD app teardown.
- */
-export interface CloseHudAppOptions {
-  /**
-   * Whether to remove the temporary profile directory after closing the app.
-   */
-  removeProfile?: boolean;
-
-  /**
-   * Optional label used for the attached HUD screenshot artifact.
-   */
-  screenshotLabel?: string;
-
-  /**
-   * Playwright test metadata used to attach the captured screenshot.
-   */
-  testInfo?: TestInfo;
-}
-
-/**
- * Configures how the Electron HUD app should be launched for E2E tests.
- */
-export interface LaunchHudAppOptions {
-  /**
-   * Existing temporary home directory to reuse across relaunches.
-   */
-  existingTempHome?: string;
-
-  /**
-   * Fake Ableton Live websocket port to inject into the app.
-   */
-  livePort: number;
-}
-
-/**
- *
- */
-export type PersistedPrefs = z.infer<typeof persistedPrefsSchema>;
 
 /**
  * Groups the running Electron app handles used by the E2E suite.
@@ -111,9 +66,42 @@ export interface RunningHudApp {
 }
 
 /**
+ * Configures optional CI artifact capture during HUD app teardown.
+ */
+interface CloseHudAppOptions {
+  /**
+   * Whether to remove the temporary profile directory after closing the app.
+   */
+  removeProfile?: boolean;
+
+  /**
+   * Optional label used for the attached HUD screenshot artifact.
+   */
+  screenshotLabel?: string;
+}
+
+/**
+ * Configures how the Electron HUD app should be launched for E2E tests.
+ */
+interface LaunchHudAppOptions {
+  /**
+   * Existing temporary home directory to reuse across relaunches.
+   */
+  existingTempHome?: string;
+
+  /**
+   * Fake Ableton Live websocket port to inject into the app.
+   */
+  livePort: number;
+}
+
+/** Preferences read back from the profile on disk. */
+type PersistedPrefs = z.infer<typeof persistedPrefsSchema>;
+
+/**
  * Captures the content size of the active HUD window.
  */
-export interface WindowContentSize {
+interface WindowContentSize {
   /**
    * Content height in pixels.
    */
@@ -128,7 +116,7 @@ export interface WindowContentSize {
 /**
  * Captures the overlay and workspace visibility state of the HUD window.
  */
-export interface WindowOverlayState {
+interface WindowOverlayState {
   /**
    * Whether the window stays above normal windows.
    */
@@ -150,11 +138,7 @@ const createLaunchEnvironment = (
   temporaryHome: string,
   livePort: number,
 ): Record<string, string> => {
-  const launchEnvironment: Record<string, string> = {
-    ABLETON_HUD_E2E_USER_DATA: temporaryHome,
-    ABLETON_HUD_LIVE_HOST: "127.0.0.1",
-    ABLETON_HUD_LIVE_PORT: String(livePort),
-  };
+  const launchEnvironment: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(process.env)) {
     if (typeof value === "string") {
@@ -162,7 +146,12 @@ const createLaunchEnvironment = (
     }
   }
 
-  return launchEnvironment;
+  return {
+    ...launchEnvironment,
+    ABLETON_HUD_E2E_USER_DATA: temporaryHome,
+    ABLETON_HUD_LIVE_HOST: "127.0.0.1",
+    ABLETON_HUD_LIVE_PORT: String(livePort),
+  };
 };
 
 /**
@@ -177,7 +166,9 @@ export async function closeHudApp(
   const { removeProfile = true } = options;
 
   try {
-    await attachHudScreenshot(app, options).catch(ignoreScreenshotError);
+    await attachHudScreenshot(app, options).catch((error: unknown) => {
+      process.stderr.write(`HUD screenshot failed: ${String(error)}\n`);
+    });
     await app.electronApp.close();
   } finally {
     if (removeProfile) {
@@ -261,17 +252,12 @@ async function attachHudScreenshot(
   app: RunningHudApp,
   options: CloseHudAppOptions,
 ): Promise<void> {
-  const { screenshotLabel, testInfo } = options;
-  const attachmentLabel = screenshotLabel ?? testInfo?.title;
-  if (
-    !CI_ARTIFACT_SCREENSHOTS_ENABLED ||
-    attachmentLabel === undefined ||
-    testInfo === undefined ||
-    app.page.isClosed()
-  ) {
+  if (!CI_ARTIFACT_SCREENSHOTS_ENABLED || app.page.isClosed()) {
     return;
   }
 
+  const testInfo = test.info();
+  const attachmentLabel = options.screenshotLabel ?? testInfo.title;
   const artifactIndex = testInfo.attachments.length + 1;
   const screenshotPath = testInfo.outputPath(
     `${String(artifactIndex).padStart(SCREENSHOT_ARTIFACT_INDEX_WIDTH, "0")}-${slugifyArtifactLabel(attachmentLabel)}.png`,
@@ -432,44 +418,15 @@ async function captureWindowsWindowScreenshot(
  */
 function formatCaptureError(error: unknown): string | undefined {
   if (typeof error === "object" && error !== null && "stderr" in error) {
-    const stderr = error.stderr;
-    if (typeof stderr === "string") {
-      const trimmedStderr = stderr.trim();
-      if (trimmedStderr.length > 0) {
-        return trimmedStderr;
-      }
-    } else if (Buffer.isBuffer(stderr)) {
-      const trimmedStderr = stderr.toString("utf8").trim();
-      if (trimmedStderr.length > 0) {
-        return trimmedStderr;
+    const { stderr } = error;
+    if (typeof stderr === "string" || Buffer.isBuffer(stderr)) {
+      const detail = String(stderr).trim();
+      if (detail) {
+        return detail;
       }
     }
   }
-
-  if (error instanceof Error) {
-    const stderr = error.message.trim();
-    if (stderr.length > 0) {
-      return stderr;
-    }
-  }
-
-  return undefined;
-}
-
-/**
- * Checks whether a character is safe to use directly inside an artifact filename.
- * @param character - Single lowercase character candidate.
- * @returns Whether the character can be emitted without replacement.
- */
-function isAsciiArtifactCharacter(character: string): boolean {
-  const codePoint = character.codePointAt(0);
-  return (
-    codePoint !== undefined &&
-    ((codePoint >= ASCII_DIGIT_ZERO_CODE_POINT &&
-      codePoint <= ASCII_DIGIT_NINE_CODE_POINT) ||
-      (codePoint >= ASCII_LOWERCASE_A_CODE_POINT &&
-        codePoint <= ASCII_LOWERCASE_Z_CODE_POINT))
-  );
+  return error instanceof Error ? error.message.trim() || undefined : undefined;
 }
 
 /**
@@ -559,40 +516,12 @@ function shouldAttemptWindowsWindowCaptureOnCi(): boolean {
  * @returns A lowercase filename-safe slug.
  */
 function slugifyArtifactLabel(label: string): string {
-  let artifactSlug = "";
-
-  for (const character of label.trim().toLowerCase()) {
-    if (isAsciiArtifactCharacter(character)) {
-      artifactSlug += character;
-      continue;
-    }
-
-    if (!artifactSlug.endsWith("-")) {
-      artifactSlug += "-";
-    }
-  }
-
-  return trimArtifactDelimiter(artifactSlug);
-}
-
-/**
- * Trims leading and trailing hyphen delimiters from an artifact slug.
- * @param artifactSlug - Slug assembled from the original artifact label.
- * @returns The slug without surrounding delimiter characters.
- */
-function trimArtifactDelimiter(artifactSlug: string): string {
-  let endIndex = artifactSlug.length;
-  let startIndex = 0;
-
-  while (startIndex < endIndex && artifactSlug[startIndex] === "-") {
-    startIndex += 1;
-  }
-
-  while (endIndex > startIndex && artifactSlug[endIndex - 1] === "-") {
-    endIndex -= 1;
-  }
-
-  return artifactSlug.slice(startIndex, endIndex);
+  return (
+    label
+      .toLowerCase()
+      .match(/[a-z0-9]+/gu)
+      ?.join("-") ?? ""
+  );
 }
 
 /**

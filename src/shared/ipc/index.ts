@@ -64,7 +64,7 @@ export const HudStateSchema: z.ZodType<HudState> = z.object({
 });
 
 /**
- * Creates the initial HUD state used before OSC data arrives.
+ * Creates the disconnected display before Live sends its first update.
  * @param mode - The initial counter mode.
  * @param alwaysOnTop - Whether the window should start topmost.
  * @param compactView - Whether compact counter-only mode is active.

@@ -1,24 +1,15 @@
-import type { IndexMainRuntime } from "@main/app/__tests__/types";
-
 import {
-  createBridgeModuleMock,
-  createElectronModuleMock,
-  createFsModuleMock,
-  createPrefsModuleMock,
-} from "@main/app/__tests__/module-mocks";
-import { createIndexMainRuntime } from "@main/app/__tests__/runtime";
+  createIndexMainRuntime,
+  type IndexMainRuntime,
+} from "@main/app/__tests__/runtime";
 import {
   bootIndexMainModule,
-  cleanupIndexMainTestEnvironment,
-  emitDidFinishLoad,
-  resetIndexMainTestEnvironment,
-  resolveBridgeInstance,
   resolveIpcHandler,
-  resolveWindowInstance,
   setProcessPlatform,
 } from "@main/app/__tests__/utilities";
 import { createDefaultHudState, HUD_CHANNELS } from "@shared/ipc";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setImmediate } from "node:timers/promises";
+import { beforeEach, expect, it } from "vitest";
 
 const COMPACT_HEIGHT = 138;
 const COMPACT_WIDTH = 320;
@@ -32,18 +23,8 @@ const SINGLE_WINDOW_COUNT = 1;
 
 let runtime: IndexMainRuntime;
 
-beforeEach(async () => {
+beforeEach(() => {
   runtime = createIndexMainRuntime();
-  await resetIndexMainTestEnvironment(runtime);
-  setProcessPlatform("linux");
-  vi.doMock("electron", () => createElectronModuleMock(runtime));
-  vi.doMock("@main/ableton-live-bridge", () => createBridgeModuleMock(runtime));
-  vi.doMock("@main/preferences", () => createPrefsModuleMock(runtime));
-  vi.doMock("node:fs", () => createFsModuleMock(runtime));
-});
-
-afterEach(async () => {
-  await cleanupIndexMainTestEnvironment(runtime);
 });
 
 it("uses the loadFile fallback on darwin and ignores invalid bridge snapshots", async () => {
@@ -65,11 +46,11 @@ it("uses the loadFile fallback on darwin and ignores invalid bridge snapshots", 
   setProcessPlatform("darwin");
 
   // act
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
 
   // assert
-  const windowInstance = resolveWindowInstance(runtime);
-  emitDidFinishLoad(windowInstance);
+  const windowInstance = runtime.windows[0];
+  windowInstance.webContents.emit("did-finish-load");
   expect(windowInstance.loadFile).toHaveBeenCalledWith(
     expect.stringMatching(RENDERER_INDEX_FILE_PATTERN),
   );
@@ -78,7 +59,7 @@ it("uses the loadFile fallback on darwin and ignores invalid bridge snapshots", 
     HUD_CHANNELS.state,
     createDefaultHudState("elapsed", true, true, false),
   );
-  resolveBridgeInstance(runtime).emitState({
+  runtime.bridgeInstances[0].emitState({
     ...createDefaultHudState(),
     counterText: 42,
   });
@@ -95,8 +76,8 @@ it("handles darwin topmost toggles and leaves the app running when windows close
   });
   process.env.ABLETON_HUD_RENDERER_DEBUG_PORT = INVALID_DEBUG_PORT;
   setProcessPlatform("darwin");
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
   const toggleTopmostHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.toggleTopmost,
@@ -105,19 +86,19 @@ it("handles darwin topmost toggles and leaves the app running when windows close
 
   // act
   await toggleTopmostHandler({});
-  await runtime.emitAppEvent("window-all-closed");
+  runtime.app.emit("window-all-closed");
 
   // assert
-  expect(runtime.appendSwitchMock).not.toHaveBeenCalled();
+  expect(runtime.app.commandLine.appendSwitch).not.toHaveBeenCalled();
   expect(windowInstance.setAlwaysOnTop).toHaveBeenCalledWith(false);
   expect(windowInstance.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(false);
-  expect(runtime.appQuitMock).not.toHaveBeenCalled();
+  expect(runtime.app.quit).not.toHaveBeenCalled();
 });
 
 it("covers no-op IPC branches when the window is gone or compact mode is unchanged", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
   const compactHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.setCompactView,
@@ -149,9 +130,9 @@ it("keeps the latest pushed state and round-trips compact toggles", async () => 
     trackLocked: false,
   });
   setProcessPlatform("darwin");
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
-  const bridgeInstance = resolveBridgeInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
+  const bridgeInstance = runtime.bridgeInstances[0];
   const compactHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.setCompactView,
@@ -172,7 +153,7 @@ it("keeps the latest pushed state and round-trips compact toggles", async () => 
 
   // act
   bridgeInstance.emitState(pushedState);
-  emitDidFinishLoad(windowInstance);
+  windowInstance.webContents.emit("did-finish-load");
   await compactHandler(
     {},
     { enabled: true, height: COMPACT_HEIGHT, width: COMPACT_WIDTH },
@@ -180,7 +161,8 @@ it("keeps the latest pushed state and round-trips compact toggles", async () => 
   await compactHandler({}, { enabled: false });
   windowInstance.visibleOnAllWorkspaces = false;
   await toggleTopmostHandler({});
-  await runtime.emitAppEvent("activate");
+  runtime.app.emit("activate");
+  await setImmediate();
 
   // assert
   expect(windowInstance.webContents.send).toHaveBeenCalledWith(

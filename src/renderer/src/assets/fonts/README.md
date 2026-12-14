@@ -1,19 +1,8 @@
-# Atkinson Hyperlegible Fonts
+# Atkinson Hyperlegible fonts
 
-This directory contains the bundled HUD font assets:
+The renderer uses **Ableton Sans Small** when installed and falls back to
+the bundled **Atkinson Hyperlegible Next**. The counter and other monospaced
+text use **Atkinson Hyperlegible Mono**.
 
-- `Atkinson Hyperlegible Next` as the proportional UI fallback when
-  `Ableton Sans Small` is not installed
-- `Atkinson Hyperlegible Mono` as the counter and other monospaced text face
-
-These files are local `woff2` copies used by the renderer. The UI prefers
-`Ableton Sans Small` when it is installed, while the counter stays on
-`Atkinson Hyperlegible Mono`.
-
-License:
-
-- [OFL.txt](./OFL.txt)
-
-Upstream source:
-
-- <https://www.brailleinstitute.org/freefont/>
+The WOFF2 files come from the [Braille Institute](https://www.brailleinstitute.org/freefont/)
+under the [SIL Open Font License](./OFL.txt).

@@ -13,10 +13,9 @@ import {
   createLiveScene,
   createLiveTrack,
   createSession,
-  resetBridgeTestEnvironment,
   resolved,
 } from "@main/ableton-live-bridge/__tests__/test-support";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const ACTIVE_CLIP_INDEX = 2;
 const ACTIVE_SCENE_INDEX = 5;
@@ -45,15 +44,11 @@ const TOKEN_CHANGED_SLOT_TOKEN = 41;
 const TOKEN_CHANGE_SCENE_INDEX = 4;
 const TOKEN_CHANGE_TOKEN = 31;
 const TOKEN_SHIFTED_CLIP_INDEX = 99;
-const UPDATED_SCENE_COLOR = 16_711_680;
-
-beforeEach(() => {
-  resetBridgeTestEnvironment();
-});
+const UPDATED_SCENE_COLOR = 65_280;
 
 it("returns early from handlePlayingSlot when no track is selected", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const clearSpy = vi.spyOn(bridge, "clearClipSubscription");
 
   // act
@@ -65,7 +60,7 @@ it("returns early from handlePlayingSlot when no track is selected", async () =>
 
 it("clears clip state only for inactive slots when playback has stopped", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const clearSpy = vi.spyOn(bridge, "clearClipSubscription");
   const emitSpy = vi.spyOn(bridge, "emit");
   bridge.selectedTrack = ACTIVE_TRACK_INDEX;
@@ -83,7 +78,7 @@ it("clears clip state only for inactive slots when playback has stopped", async 
 
 it("returns early from handlePlayingSlot when the active clip is unchanged", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const subscribeClipSpy = vi.spyOn(bridge, "subscribeClip");
   bridge.selectedTrack = ACTIVE_TRACK_INDEX;
   bridge.activeClip = { clip: ACTIVE_CLIP_INDEX, track: ACTIVE_TRACK_INDEX };
@@ -97,7 +92,7 @@ it("returns early from handlePlayingSlot when the active clip is unchanged", asy
 
 it("loads and subscribes the active playing slot when a clip exists", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const clip = createLiveClip();
   const subscribeClipSpy = vi
     .spyOn(bridge, "subscribeClip")
@@ -118,7 +113,7 @@ it("loads and subscribes the active playing slot when a clip exists", async () =
 
 it("returns early when slot loading changes the selected track token", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const subscribeClipSpy = vi.spyOn(bridge, "subscribeClip");
   stubPlayableSlot(bridge, STARTED_SLOT_TOKEN, createLiveClip());
   bridge.access.getTrack = vi.fn(() => {
@@ -135,7 +130,7 @@ it("returns early when slot loading changes the selected track token", async () 
 
 it("returns early when slot loading changes token after clip slot lookup", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const subscribeClipSpy = vi.spyOn(bridge, "subscribeClip");
   stubPlayableSlot(bridge, STARTED_SLOT_TOKEN, createLiveClip());
   bridge.access.safeTrackChild = vi.fn(() => {
@@ -152,28 +147,45 @@ it("returns early when slot loading changes token after clip slot lookup", async
 
 it("returns early when slot loading finds no clip or changes token during clip checks", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const subscribeClipSpy = vi.spyOn(bridge, "subscribeClip");
   stubPlayableSlot(bridge, STARTED_SLOT_TOKEN, createLiveClip());
+
+  const loadClip = vi.spyOn(bridge.access, "safeClipSlotClip");
 
   // act
   bridge.access.safeClipSlotGet = vi.fn(() => resolved(false));
   await bridge.handlePlayingSlot(INITIAL_SLOT_INDEX);
-  bridge.selectedTrackToken = STARTED_SLOT_TOKEN;
-  stubPlayableSlot(bridge, STARTED_SLOT_TOKEN, createLiveClip());
+
   bridge.access.safeClipSlotGet = vi.fn(() => {
     bridge.selectedTrackToken += 1;
     return resolved(true);
   });
-  await bridge.handlePlayingSlot(INITIAL_SLOT_INDEX);
+  await bridge.handlePlayingSlot(PLAYING_SLOT_INDEX);
 
   // assert
+  expect(loadClip).not.toHaveBeenCalled();
+  expect(subscribeClipSpy).not.toHaveBeenCalled();
+});
+
+it("skips subscription when a populated slot returns no clip", async () => {
+  // arrange
+  const { session: bridge } = createSession();
+  stubPlayableSlot(bridge, STARTED_SLOT_TOKEN, undefined);
+  const loadClip = vi.spyOn(bridge.access, "safeClipSlotClip");
+  const subscribeClipSpy = vi.spyOn(bridge, "subscribeClip");
+
+  // act
+  await bridge.handlePlayingSlot(PLAYING_SLOT_INDEX);
+
+  // assert
+  expect(loadClip).toHaveBeenCalledTimes(1);
   expect(subscribeClipSpy).not.toHaveBeenCalled();
 });
 
 it("returns early when slot loading changes token after the clip resolves", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const subscribeClipSpy = vi.spyOn(bridge, "subscribeClip");
   stubPlayableSlot(bridge, TOKEN_CHANGED_SLOT_TOKEN, createLiveClip());
   bridge.access.safeClipSlotClip = vi.fn(() => {
@@ -190,7 +202,7 @@ it("returns early when slot loading changes token after the clip resolves", asyn
 
 it("returns early when the scene subscription changes the selected track token", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const subscribeClipSpy = vi.spyOn(bridge, "subscribeClip");
   const subscribeSceneSpy = vi
     .spyOn(bridge, "subscribeScene")
@@ -213,7 +225,7 @@ it("returns early when the scene subscription changes the selected track token",
 
 it("subscribes scene observers and applies scene updates", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const listeners = new Map<SceneProperty, Observer>();
   const scene = createLiveScene({
     get: vi.fn((property: SceneProperty) =>
@@ -240,7 +252,7 @@ it("subscribes scene observers and applies scene updates", async () => {
 
 it("returns early from subscribeScene when the scene selection is no longer current", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const sceneChildSpy = vi.spyOn(bridge.access, "safeSongSceneChild");
   bridge.selectedTrackToken = BASE_TOKEN;
   bridge.activeScene = ACTIVE_SCENE_INDEX;
@@ -254,7 +266,7 @@ it("returns early from subscribeScene when the scene selection is no longer curr
 
 it("ignores scene updates after the active scene changes or the token shifts", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const listeners = new Map<SceneProperty, Observer>();
   const scene = createLiveScene({
     get: vi.fn((property: SceneProperty) => {
@@ -288,7 +300,7 @@ it("ignores scene updates after the active scene changes or the token shifts", a
 
 it("subscribes clip observers and applies clip updates", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const listeners = new Map<ClipProperty, Observer>();
   const clip = createLiveClip({
     get: vi.fn((property: ClipProperty) => {
@@ -350,10 +362,11 @@ it("subscribes clip observers and applies clip updates", async () => {
 
 it("returns early from subscribeClip when there is no active clip", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const clip = createLiveClip();
   const observeSpy = vi.spyOn(bridge.access, "safeClipObserve");
   const getSpy = vi.spyOn(bridge.access, "safeClipGet");
+  bridge.selectedTrackToken = BASE_TOKEN;
 
   // act
   await bridge.subscribeClip(
@@ -370,10 +383,11 @@ it("returns early from subscribeClip when there is no active clip", async () => 
 
 it("returns early from subscribeClip when the active clip does not match", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const clip = createLiveClip();
   const observeSpy = vi.spyOn(bridge.access, "safeClipObserve");
   const getSpy = vi.spyOn(bridge.access, "safeClipGet");
+  bridge.selectedTrackToken = BASE_TOKEN;
   bridge.activeClip = {
     clip: INITIAL_SLOT_INDEX,
     track: MISMATCHED_TRACK_INDEX,
@@ -394,7 +408,7 @@ it("returns early from subscribeClip when the active clip does not match", async
 
 it("ignores clip updates after the active clip changes or the token shifts", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const listeners = new Map<ClipProperty, Observer>();
   const clip = createLiveClip({
     get: vi.fn((property: ClipProperty) => {
@@ -441,7 +455,7 @@ it("ignores clip updates after the active clip changes or the token shifts", asy
 function stubPlayableSlot(
   bridge: BridgeSession,
   token: number,
-  clip: LiveClip,
+  clip: LiveClip | undefined,
 ): void {
   bridge.selectedTrack = ACTIVE_TRACK_INDEX;
   bridge.selectedTrackToken = token;

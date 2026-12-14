@@ -116,7 +116,6 @@ export class BridgeSession {
   loopWrapCount = 0;
   mode: HudMode;
   pendingSelectedTrack: number | undefined;
-  previousPosition: number | undefined;
   reconnectAttempt = 0;
   reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   sceneColor: number | undefined;
@@ -281,7 +280,7 @@ export class BridgeSession {
       return;
     }
 
-    this.onState(buildHudState(this.snapshot()));
+    this.onState(buildHudState(this));
   }
 
   /**
@@ -314,8 +313,7 @@ export class BridgeSession {
     this.selectedTrack = undefined;
     this.trackColor = undefined;
     this.trackName = undefined;
-    this.clearObserverGroup(this.songObserverCleanups);
-    this.clearTrackSubscription();
+    this.resetSongSubscriptions();
     this.emit();
     this.scheduleReconnect();
   };
@@ -329,7 +327,6 @@ export class BridgeSession {
       this.currentPosition = position;
       this.launchPosition = position;
       this.loopWrapCount = 0;
-      this.previousPosition = position;
       return;
     }
 
@@ -342,7 +339,6 @@ export class BridgeSession {
       }
     }
 
-    this.previousPosition = this.currentPosition;
     this.currentPosition = position;
     this.launchPosition ??= position;
   }
@@ -499,17 +495,7 @@ export class BridgeSession {
   resetClipRunState(): void {
     this.launchPosition = undefined;
     this.currentPosition = undefined;
-    this.previousPosition = undefined;
     this.loopWrapCount = 0;
-  }
-
-  /**
-   * Resolves a selected-track payload into a zero-based track index.
-   * @param selectedTrack - Raw selected-track payload from Live.
-   * @returns The resolved track index.
-   */
-  resolveTrackIndex(selectedTrack: unknown): Promise<number> {
-    return this.access.resolveTrackIndex(selectedTrack);
   }
 
   /**
@@ -576,8 +562,7 @@ export class BridgeSession {
     this.started = false;
     this.connectionEpoch += 1;
     this.clearReconnectTimer();
-    this.clearObserverGroup(this.songObserverCleanups);
-    this.clearTrackSubscription();
+    this.resetSongSubscriptions();
     this.connectInFlight = false;
     this.connected = false;
     disconnectLiveClient(this.live);
@@ -805,23 +790,6 @@ export class BridgeSession {
   }
 
   /**
-   * Applies a raw selected-track snapshot property to bridge state.
-   * @param property - Track property being updated.
-   * @param value - Raw Live payload for the property.
-   */
-  private applyTrackSnapshotProperty(
-    property: Exclude<TrackProperty, "playing_slot_index">,
-    value: unknown,
-  ): void {
-    if (property === "name") {
-      this.trackName = this.normalizers.toStringValue(value);
-      return;
-    }
-
-    this.trackColor = this.normalizers.toColorValue(value);
-  }
-
-  /**
    * Starts a track-selection transaction and clears stale track display state.
    * @param trackIndex - Zero-based selected track index.
    * @returns The token assigned to the selection transaction.
@@ -926,7 +894,7 @@ export class BridgeSession {
   ): boolean {
     return (
       this.isCurrentTrackSelection(trackIndex, token) &&
-      this.isCurrentClipSubscription(trackIndex, slotIndex, token)
+      this.isActiveClip(trackIndex, slotIndex)
     );
   }
 
@@ -1028,7 +996,7 @@ export class BridgeSession {
     const stop = await this.access.safeSongViewObserve(
       "selected_track",
       (trackData) => {
-        void this.resolveTrackIndex(trackData).then((trackIndex) => {
+        void this.access.resolveTrackIndex(trackData).then((trackIndex) => {
           this.handleSelectedTrack(trackIndex);
         });
       },
@@ -1112,11 +1080,9 @@ export class BridgeSession {
     this.clearClipSubscription(true);
     this.activeClip = { clip: slotIndex, track: trackIndex };
     this.activeScene = slotIndex;
-    this.clipMeta = cloneDefaultClipMeta();
-    this.resetClipRunState();
   }
 
-  /** Clears song-level observers before reconnecting or resynchronizing. */
+  /** Detach song, track, scene and clip observers before reusing the client or stopping. */
   private resetSongSubscriptions(): void {
     this.clearObserverGroup(this.songObserverCleanups);
     this.clearTrackSubscription();
@@ -1161,35 +1127,6 @@ export class BridgeSession {
   }
 
   /**
-   * Builds the current mutable bridge snapshot for HUD-state derivation.
-   * @returns The current bridge snapshot consumed by `buildHudState`.
-   */
-  private snapshot(): Parameters<typeof buildHudState>[0] {
-    return {
-      activeClip: this.activeClip,
-      beatCounter: this.beatCounter,
-      beatFlashToken: this.beatFlashToken,
-      clipColor: this.clipColor,
-      clipMeta: this.clipMeta,
-      clipName: this.clipName,
-      connected: this.connected,
-      currentPosition: this.currentPosition,
-      isPlaying: this.isPlaying,
-      launchPosition: this.launchPosition,
-      loopWrapCount: this.loopWrapCount,
-      mode: this.mode,
-      sceneColor: this.sceneColor,
-      sceneName: this.sceneName,
-      selectedTrack: this.selectedTrack,
-      signatureDenominator: this.signatureDenominator,
-      signatureNumerator: this.signatureNumerator,
-      trackColor: this.trackColor,
-      trackLocked: this.trackLocked,
-      trackName: this.trackName,
-    };
-  }
-
-  /**
    * Syncs the selected-track snapshot before observers stream updates.
    * @param track - Selected Live track.
    * @param trackIndex - Zero-based selected track index.
@@ -1211,7 +1148,7 @@ export class BridgeSession {
     }
 
     for (const [index, property] of TRACK_SNAPSHOT_PROPERTIES.entries()) {
-      this.applyTrackSnapshotProperty(property, trackValues[index]);
+      this.applyTrackProperty(property, trackValues[index]);
     }
   }
 
@@ -1237,7 +1174,7 @@ export class BridgeSession {
       return;
     }
 
-    const trackIndex = await this.resolveTrackIndex(selectedTrack);
+    const trackIndex = await this.access.resolveTrackIndex(selectedTrack);
     if (!this.isCurrentEpoch(epoch)) {
       return;
     }

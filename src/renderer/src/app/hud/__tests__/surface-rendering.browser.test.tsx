@@ -1,8 +1,8 @@
 import {
   makeHudSurfaceProperties,
-  makeMetadataPlaceholderHudState,
   makeNamedHudState,
 } from "@renderer/app/hud/__tests__/surface-browser-support";
+import { createDefaultHudState } from "@shared/ipc";
 import { expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
@@ -54,9 +54,12 @@ it("uses metadata colors as pill backgrounds with contrasting text", async () =>
 
 it("renders dash placeholders when metadata names are missing", async () => {
   // arrange
-  const properties = makeHudSurfaceProperties(
-    makeMetadataPlaceholderHudState(),
-  );
+  const properties = makeHudSurfaceProperties({
+    ...createDefaultHudState(),
+    connected: true,
+    counterText: "2:3:4",
+    isPlaying: true,
+  });
 
   // act
   await render(<HudSurface {...properties} />);

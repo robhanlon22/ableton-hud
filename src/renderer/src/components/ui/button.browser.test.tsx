@@ -12,7 +12,6 @@ describe("Button", () => {
     // act
     const button = page.getByRole("button", { name: "Run" });
     // assert
-    await expect.element(button).toBeInTheDocument();
     await expect.element(button).toHaveTextContent("Run");
   });
 
@@ -27,7 +26,6 @@ describe("Button", () => {
     // act
     const link = page.getByRole("link", { name: "Run Link" });
     // assert
-    await expect.element(link).toBeInTheDocument();
     await expect.element(link).toHaveAttribute("href", "#run");
     await expect.element(link).toHaveClass("inline-flex");
   });

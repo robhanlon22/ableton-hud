@@ -32,11 +32,7 @@ vi.mock("node:fs/promises", () => ({
 
 describe("PrefStore load", () => {
   beforeEach(() => {
-    delete process.env.ABLETON_HUD_E2E_USER_DATA;
-    mkdirMock.mockReset();
-    readFileMock.mockReset();
-    writeFileMock.mockReset();
-    getPathMock.mockClear();
+    vi.stubEnv("ABLETON_HUD_E2E_USER_DATA", undefined);
   });
 
   it("loads defaults when file read fails", async () => {
@@ -110,18 +106,10 @@ describe("PrefStore load", () => {
 });
 
 describe("PrefStore save", () => {
-  beforeEach(() => {
-    process.env.ABLETON_HUD_E2E_USER_DATA = TEST_E2E_HOME;
-    mkdirMock.mockReset();
-    readFileMock.mockReset();
-    writeFileMock.mockReset();
-    getPathMock.mockClear();
-  });
-
   it("uses e2e override path and writes file", async () => {
     // arrange
+    vi.stubEnv("ABLETON_HUD_E2E_USER_DATA", TEST_E2E_HOME);
     const { PrefStore } = await import("../index");
-    const getPathCallCountBeforeSave = getPathMock.mock.calls.length;
     const store = new PrefStore();
 
     // act
@@ -139,8 +127,10 @@ describe("PrefStore save", () => {
     });
 
     // assert
-    expect(getPathMock.mock.calls).toHaveLength(getPathCallCountBeforeSave);
-    expect(mkdirMock).toHaveBeenCalled();
+    expect(getPathMock).not.toHaveBeenCalled();
+    expect(mkdirMock).toHaveBeenCalledWith(path.normalize(TEST_E2E_HOME), {
+      recursive: true,
+    });
     expect(writeFileMock).toHaveBeenCalledWith(
       path.join(TEST_E2E_HOME, "hud-preferences.json"),
       expect.stringContaining('"mode": "remaining"'),

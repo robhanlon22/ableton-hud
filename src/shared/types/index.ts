@@ -1,6 +1,3 @@
-// Keeps this contract module concrete for runtime tooling and coverage.
-export const SHARED_TYPES_MODULE = true;
-
 /**
  * Describes the loop span and playback metadata for the active clip.
  */
@@ -89,12 +86,12 @@ export type LastBarSource = "clip_end" | "loop_end" | undefined;
  * Describes the derived beat grid used for elapsed and remaining counters.
  */
 export interface TimingGrid {
-  /** Length of a beat in seconds. */
+  /** Length of a displayed beat in quarter notes. */
   beatLength: number;
-  /** Number of beats in a musical bar. */
+  /** Quarter notes per bar. */
   beatsPerBar: number;
   /** Number of beats shown in one display bar. */
   beatsPerDisplayBar: number;
-  /** Length of a sixteenth note in seconds. */
+  /** Length of a counter subdivision in quarter notes. */
   sixteenthLength: number;
 }

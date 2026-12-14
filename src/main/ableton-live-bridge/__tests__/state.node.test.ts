@@ -77,6 +77,7 @@ it("uses the launch position during the intro before a loop begins", () => {
   const hudState = buildHudState(snapshot);
 
   // assert
+  expect(hudState.counterText).toBe("1:2:1");
   expect(hudState.lastBarSource).toBe("loop_end");
   expect(hudState.sceneColor).toBeUndefined();
   expect(hudState.trackIndex).toBe(ACTIVE_TRACK_INDEX);

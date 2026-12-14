@@ -1,59 +1,39 @@
-import type { IndexMainRuntime } from "@main/app/__tests__/types";
-
 import {
-  createBridgeModuleMock,
-  createElectronModuleMock,
-  createFsModuleMock,
-  createPrefsModuleMock,
-} from "@main/app/__tests__/module-mocks";
-import { createIndexMainRuntime } from "@main/app/__tests__/runtime";
+  createIndexMainRuntime,
+  type IndexMainRuntime,
+} from "@main/app/__tests__/runtime";
 import {
   bootIndexMainModule,
-  cleanupIndexMainTestEnvironment,
-  flushIndexMainStartup,
-  importIndexMainModule,
-  resetIndexMainTestEnvironment,
-  resolveBridgeInstance,
   resolveIpcHandler,
-  setProcessPlatform,
 } from "@main/app/__tests__/utilities";
 import { HUD_CHANNELS } from "@shared/ipc";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 let runtime: IndexMainRuntime;
 
-beforeEach(async () => {
+beforeEach(() => {
   runtime = createIndexMainRuntime();
-  await resetIndexMainTestEnvironment(runtime);
-  setProcessPlatform("linux");
-  vi.doMock("electron", () => createElectronModuleMock(runtime));
-  vi.doMock("@main/ableton-live-bridge", () => createBridgeModuleMock(runtime));
-  vi.doMock("@main/preferences", () => createPrefsModuleMock(runtime));
-  vi.doMock("node:fs", () => createFsModuleMock(runtime));
-});
-
-afterEach(async () => {
-  await cleanupIndexMainTestEnvironment(runtime);
 });
 
 it("quits startup when the preload bundle is missing", async () => {
   // arrange
+  const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
   runtime.existsSyncMock.mockReturnValue(false);
-  runtime.appWhenReadyMock.mockReturnValue(Promise.resolve());
 
   // act
-  const startupPromise = importIndexMainModule();
-  await startupPromise;
-  await flushIndexMainStartup();
+  await bootIndexMainModule();
 
   // assert
-  expect(runtime.appQuitMock).toHaveBeenCalledTimes(1);
+  expect(runtime.app.quit).toHaveBeenCalledTimes(1);
   expect(runtime.windows).toHaveLength(0);
+  expect(stderr).toHaveBeenCalledWith(
+    expect.stringContaining("Unable to find preload bundle"),
+  );
 });
 
 it("rejects compact mode requests that omit dimensions", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
   const compactHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.setCompactView,
@@ -68,13 +48,13 @@ it("rejects compact mode requests that omit dimensions", async () => {
 
 it("ignores track-lock IPC after the bridge has been torn down", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
   const toggleTrackLockHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.toggleTrackLock,
   );
-  const bridgeInstance = resolveBridgeInstance(runtime);
-  await runtime.emitAppEvent("before-quit");
+  const bridgeInstance = runtime.bridgeInstances[0];
+  runtime.app.emit("before-quit");
   runtime.prefSaveMock.mockClear();
 
   // act
@@ -93,13 +73,13 @@ it("quits startup when preference loading rejects with a non-Error failure", asy
   runtime.prefLoadMock.mockRejectedValue("startup failed");
 
   // act
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
 
   // assert
   expect(stderrWriteSpy).toHaveBeenCalledWith(
     expect.stringContaining("startup failed"),
   );
-  expect(runtime.appQuitMock).toHaveBeenCalledTimes(1);
+  expect(runtime.app.quit).toHaveBeenCalledTimes(1);
 });
 
 it("logs the message when startup errors do not expose a stack", async () => {
@@ -112,11 +92,11 @@ it("logs the message when startup errors do not expose a stack", async () => {
   runtime.prefLoadMock.mockRejectedValue(startupError);
 
   // act
-  await bootIndexMainModule(runtime);
+  await bootIndexMainModule();
 
   // assert
   expect(stderrWriteSpy).toHaveBeenCalledWith(
     expect.stringContaining("missing stack"),
   );
-  expect(runtime.appQuitMock).toHaveBeenCalledTimes(1);
+  expect(runtime.app.quit).toHaveBeenCalledTimes(1);
 });

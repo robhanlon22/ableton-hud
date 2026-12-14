@@ -1,6 +1,5 @@
 import {
-  installRejectedHudApiMock,
-  installResolvedHudApiMock,
+  installHudApiMock,
   makeHudState,
 } from "@renderer/app/hud/__tests__/application-browser-support";
 import { expect, it, vi } from "vitest";
@@ -9,12 +8,11 @@ import { page } from "vitest/browser";
 
 import { HudApp } from "..";
 
-const MEASURED_COMPACT_PANEL_HEIGHT = 20;
-const MEASURED_COMPACT_PANEL_WIDTH = 200;
+const compactPanel = DOMRect.fromRect({ height: 20, width: 200 });
 
 it("hydrates from hudApi and forwards toggle commands", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
+  const { api } = installHudApiMock(
     makeHudState({
       alwaysOnTop: false,
       counterText: "3:2:1",
@@ -24,57 +22,49 @@ it("hydrates from hudApi and forwards toggle commands", async () => {
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "3:2:1",
-    );
-  });
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("3:2:1");
   await page.getByTestId("mode-toggle").click();
   await page.getByTestId("topmost-toggle").click();
   await page.getByTestId("track-lock-toggle").click();
 
   // assert
-  expect(page.getByTestId("mode-toggle").element().textContent).toContain(
-    "Remaining",
-  );
-  expect(hudApi.setMode).toHaveBeenCalledWith("elapsed");
-  expect(hudApi.toggleTrackLock).toHaveBeenCalledTimes(1);
-  expect(hudApi.toggleTopmost).toHaveBeenCalledTimes(1);
+  await expect
+    .element(page.getByTestId("mode-toggle"))
+    .toHaveTextContent("Remaining");
+  expect(api.setMode).toHaveBeenCalledExactlyOnceWith("elapsed");
+  expect(api.toggleTrackLock).toHaveBeenCalledTimes(1);
+  expect(api.toggleTopmost).toHaveBeenCalledTimes(1);
 });
 
 it("toggles mode from elapsed to remaining", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(makeHudState({ mode: "elapsed" }));
+  const { api } = installHudApiMock(makeHudState({ mode: "elapsed" }));
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("mode-toggle").element().textContent).toBe(
-      "Elapsed",
-    );
-  });
+  await expect
+    .element(page.getByTestId("mode-toggle"))
+    .toHaveTextContent("Elapsed");
   await page.getByTestId("mode-toggle").click();
 
   // assert
-  expect(hudApi.setMode).toHaveBeenCalledWith("remaining");
+  expect(api.setMode).toHaveBeenCalledExactlyOnceWith("remaining");
 });
 
 it("toggles compact view and forwards window resize requests", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({ counterText: "6:6:6", mode: "elapsed" }),
-  );
+  const { api } = installHudApiMock(makeHudState({ counterText: "6:6:6" }));
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "6:6:6",
-    );
-  });
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("6:6:6");
   await page.getByTestId("compact-toggle").click();
   await vi.waitFor(() => {
-    expect(hudApi.setCompactView).toHaveBeenCalledWith(
+    expect(api.setCompactView).toHaveBeenCalledWith(
       expect.objectContaining({
         enabled: true,
       }),
@@ -85,20 +75,16 @@ it("toggles compact view and forwards window resize requests", async () => {
 
   // assert
   await vi.waitFor(() => {
-    expect(hudApi.setCompactView).toHaveBeenCalledWith({ enabled: false });
+    expect(api.setCompactView).toHaveBeenCalledWith({ enabled: false });
   });
-  await vi.waitFor(() => {
-    expect(page.getByTestId("mode-toggle").element().textContent).toBe(
-      "Elapsed",
-    );
-  });
+  await expect
+    .element(page.getByTestId("mode-toggle"))
+    .toHaveTextContent("Elapsed");
 });
 
 it("keeps the requested layout when a playback update carries the previous window mode", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({ counterText: "1:1:1" }),
-  );
+  const { api, emit } = installHudApiMock();
   await render(<HudApp />);
   const toggle = page.getByTestId("compact-toggle");
   const counter = page.getByTestId("counter-text");
@@ -106,13 +92,13 @@ it("keeps the requested layout when a playback update carries the previous windo
 
   // act
   await toggle.click();
-  hudApi.emit(makeHudState({ compactView: false, counterText: "1:1:2" }));
+  emit(makeHudState({ compactView: false, counterText: "1:1:2" }));
 
   // assert
   await expect.element(counter).toHaveTextContent("1:1:2");
   await expect.element(toggle).toHaveAttribute("aria-label", "Show full HUD");
   await vi.waitFor(() => {
-    expect(hudApi.setCompactView).toHaveBeenCalledWith(
+    expect(api.setCompactView).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: true }),
     );
   });
@@ -120,7 +106,7 @@ it("keeps the requested layout when a playback update carries the previous windo
 
 it("follows window state again after main confirms the requested layout", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(makeHudState({ compactView: true }));
+  const { emit } = installHudApiMock(makeHudState({ compactView: true }));
   await render(<HudApp />);
   const toggle = page.getByTestId("compact-toggle");
   const counter = page.getByTestId("counter-text");
@@ -128,14 +114,14 @@ it("follows window state again after main confirms the requested layout", async 
 
   // act
   await toggle.click();
-  hudApi.emit(makeHudState({ compactView: true, counterText: "2:1:1" }));
+  emit(makeHudState({ compactView: true, counterText: "2:1:1" }));
   await expect.element(counter).toHaveTextContent("2:1:1");
   await expect
     .element(toggle)
     .toHaveAttribute("aria-label", "Switch to compact view");
-  hudApi.emit(makeHudState({ compactView: false, counterText: "2:1:2" }));
+  emit(makeHudState({ compactView: false, counterText: "2:1:2" }));
   await expect.element(counter).toHaveTextContent("2:1:2");
-  hudApi.emit(makeHudState({ compactView: true, counterText: "2:1:3" }));
+  emit(makeHudState({ compactView: true, counterText: "2:1:3" }));
 
   // assert
   await expect.element(counter).toHaveTextContent("2:1:3");
@@ -144,169 +130,137 @@ it("follows window state again after main confirms the requested layout", async 
 
 it("restores full view when compact resize request fails", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({ counterText: "6:6:6", mode: "elapsed" }),
-  );
-  hudApi.setCompactView.mockRejectedValueOnce(new Error("failed"));
+  const { api } = installHudApiMock(makeHudState({ counterText: "6:6:6" }));
+  api.setCompactView.mockRejectedValueOnce(new Error("failed"));
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "6:6:6",
-    );
-  });
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("6:6:6");
   await page.getByTestId("compact-toggle").click();
 
   // assert
   await vi.waitFor(() => {
-    expect(page.getByTestId("mode-toggle").element().textContent).toBe(
-      "Elapsed",
+    expect(api.setCompactView).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true }),
     );
   });
+  await expect
+    .element(page.getByTestId("mode-toggle"))
+    .toHaveTextContent("Elapsed");
 });
 
 it("uses minimal compact dimensions when panel ref reports zero size", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({ counterText: "6:6:6" }),
+  const { api } = installHudApiMock(makeHudState({ counterText: "6:6:6" }));
+  vi.spyOn(HTMLDivElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(),
   );
-  const getBoundingClientRectSpy = vi
-    .spyOn(HTMLDivElement.prototype, "getBoundingClientRect")
-    .mockImplementation(() => new DOMRect());
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "6:6:6",
-    );
-  });
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("6:6:6");
   await page.getByTestId("compact-toggle").click();
 
   // assert
   await vi.waitFor(() => {
-    expect(hudApi.setCompactView).toHaveBeenCalledWith({
+    expect(api.setCompactView).toHaveBeenCalledWith({
       enabled: true,
       height: 4,
       width: 320,
     });
   });
-  getBoundingClientRectSpy.mockRestore();
 });
 
 it("does not resend compact resize for same-width compact counter updates", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({ counterText: "6:6:6", mode: "elapsed" }),
+  const { api, emit } = installHudApiMock(
+    makeHudState({ counterText: "6:6:6" }),
   );
-  const getBoundingClientRectSpy = vi
+  const measure = vi
     .spyOn(HTMLDivElement.prototype, "getBoundingClientRect")
-    .mockImplementation(
-      () =>
-        new DOMRect(
-          0,
-          0,
-          MEASURED_COMPACT_PANEL_WIDTH,
-          MEASURED_COMPACT_PANEL_HEIGHT,
-        ),
-    );
+    .mockReturnValue(compactPanel);
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "6:6:6",
-    );
-  });
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("6:6:6");
   await page.getByTestId("compact-toggle").click();
   await vi.waitFor(() => {
-    expect(hudApi.setCompactView).toHaveBeenCalledWith({
+    expect(api.setCompactView).toHaveBeenCalledWith({
       enabled: true,
       height: 24,
       width: 320,
     });
   });
-  hudApi.setCompactView.mockClear();
-  hudApi.emit(makeHudState({ compactView: true, counterText: "7:7:7" }));
-  await new Promise<void>((resolve) => {
-    globalThis.requestAnimationFrame(() => {
-      globalThis.requestAnimationFrame(() => {
-        resolve();
-      });
-    });
+  const panel = page.getByTestId("counter-panel").element();
+  measure.mockClear();
+  api.setCompactView.mockClear();
+  emit(makeHudState({ compactView: true, counterText: "7:7:7" }));
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("7:7:7");
+  await vi.waitFor(() => {
+    expect(measure.mock.contexts).toContain(panel);
   });
 
   // assert
-  expect(page.getByTestId("counter-text").element().textContent).toBe("7:7:7");
-  expect(hudApi.setCompactView).not.toHaveBeenCalled();
-  getBoundingClientRectSpy.mockRestore();
+  expect(api.setCompactView).not.toHaveBeenCalled();
 });
 
 it("resends compact resize when compact counter text changes the computed width", async () => {
   // arrange
-  const hudApi = installResolvedHudApiMock(
-    makeHudState({ counterText: "6:6:6", mode: "elapsed" }),
+  const { api, emit } = installHudApiMock(
+    makeHudState({ counterText: "6:6:6" }),
   );
-  const getBoundingClientRectSpy = vi
-    .spyOn(HTMLDivElement.prototype, "getBoundingClientRect")
-    .mockImplementation(
-      () =>
-        new DOMRect(
-          0,
-          0,
-          MEASURED_COMPACT_PANEL_WIDTH,
-          MEASURED_COMPACT_PANEL_HEIGHT,
-        ),
-    );
+  vi.spyOn(HTMLDivElement.prototype, "getBoundingClientRect").mockReturnValue(
+    compactPanel,
+  );
 
   // act
   await render(<HudApp />);
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "6:6:6",
-    );
-  });
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("6:6:6");
   await page.getByTestId("compact-toggle").click();
   await vi.waitFor(() => {
-    expect(hudApi.setCompactView).toHaveBeenCalledWith({
+    expect(api.setCompactView).toHaveBeenCalledWith({
       enabled: true,
       height: 24,
       width: 320,
     });
   });
-  hudApi.setCompactView.mockClear();
-  hudApi.emit(makeHudState({ compactView: true, counterText: "12:3:4" }));
+  api.setCompactView.mockClear();
+  emit(makeHudState({ compactView: true, counterText: "12:3:4" }));
 
   // assert
   await vi.waitFor(() => {
-    expect(hudApi.setCompactView).toHaveBeenCalledTimes(1);
-    expect(hudApi.setCompactView).toHaveBeenCalledWith({
+    expect(api.setCompactView).toHaveBeenCalledExactlyOnceWith({
       enabled: true,
       height: 24,
       width: 364,
     });
   });
-  getBoundingClientRectSpy.mockRestore();
 });
 
 it("falls back to default hud state when initial load fails", async () => {
   // arrange
-  installRejectedHudApiMock();
+  const { api } = installHudApiMock();
+  api.getInitialState.mockRejectedValueOnce(new Error("boom"));
 
   // act
   await render(<HudApp />);
 
   // assert
-  await vi.waitFor(() => {
-    expect(page.getByTestId("counter-text").element().textContent).toBe(
-      "0:0:0",
-    );
-  });
-  expect(page.getByTestId("mode-toggle").element().textContent).toContain(
-    "Elapsed",
-  );
-  expect(page.getByTestId("topmost-toggle").element()).toBeInstanceOf(
-    HTMLElement,
-  );
+  await expect
+    .element(page.getByTestId("counter-text"))
+    .toHaveTextContent("0:0:0");
+  await expect
+    .element(page.getByTestId("mode-toggle"))
+    .toHaveTextContent("Elapsed");
+  await expect.element(page.getByTestId("topmost-toggle")).toBeInTheDocument();
 });
