@@ -29,6 +29,10 @@ interface BeatFlashLifecycleOptions {
   setIsFlashActive: (enabled: boolean) => void;
 }
 
+/** React clears the panel ref when it unmounts. */
+// eslint-disable-next-line unicorn/no-null -- React assigns null to detached DOM refs.
+type CompactPanelReference = RefObject<HTMLDivElement | null>;
+
 /**
  * Captures the inputs required to manage compact resize effects.
  */
@@ -42,7 +46,7 @@ interface CompactResizeLifecycleOptions extends CompactResizeRequest {
  */
 interface CompactResizeRequest {
   /** Ref for measuring the compact counter panel. */
-  compactPanelReference: RefObject<HTMLDivElement | null>;
+  compactPanelReference: CompactPanelReference;
   /** Current counter text used to derive compact width. */
   counterText: string;
   /** Ref holding the last sent compact size. */
@@ -66,7 +70,7 @@ interface CompactSize {
  */
 interface HudAppState {
   /** Ref for measuring the compact counter panel. */
-  compactPanelRef: RefObject<HTMLDivElement | null>;
+  compactPanelRef: CompactPanelReference;
   /** Whether the HUD is currently rendering its compact layout. */
   isCompactView: boolean;
   /** Whether the transient beat flash is active. */
@@ -243,7 +247,9 @@ const requestCompactResize = (options: CompactResizeRequest): number => {
  * @param panelElement - The compact panel element, if currently mounted.
  * @returns The compact panel height to send to the main process.
  */
-const resolveCompactHeight = (panelElement: HTMLDivElement | null): number => {
+const resolveCompactHeight = (
+  panelElement: CompactPanelReference["current"],
+): number => {
   const panelRect = panelElement?.getBoundingClientRect();
   return Math.max(
     COMPACT_FALLBACK_HEIGHT,

@@ -1,5 +1,5 @@
 import type { HudState } from "@shared/types";
-import type { RefObject } from "react";
+import type { Ref } from "react";
 
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
@@ -41,7 +41,7 @@ import {
  */
 export interface HudSurfaceProperties {
   /** Ref used to measure the compact counter panel. */
-  compactPanelRef: RefObject<HTMLDivElement | null>;
+  compactPanelRef: Ref<HTMLDivElement>;
   /** Whether the HUD is currently rendering its compact layout. */
   isCompactView: boolean;
   /** Whether the beat flash accent should be active. */
@@ -63,7 +63,7 @@ export interface HudSurfaceProperties {
  */
 interface CounterPanelProperties {
   /** Ref used to measure the compact counter panel. */
-  compactPanelRef: RefObject<HTMLDivElement | null>;
+  compactPanelRef: Ref<HTMLDivElement>;
   /** Whether the HUD is currently rendering its compact layout. */
   isCompactView: boolean;
   /** Whether the beat flash accent should be active. */

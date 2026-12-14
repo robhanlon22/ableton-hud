@@ -223,11 +223,11 @@ export interface LiveSong {
  */
 export interface LiveSongView {
   /**
-   * Reads a song-view property from Live.
-   * @param property - Song-view property to query.
-   * @returns A promise resolving to the raw Live payload.
+   * Loads the selected track through the Live song-view child API.
+   * @param child - Song-view child to query.
+   * @returns A promise resolving to the selected track.
    */
-  get: (property: "selected_track") => Promise<unknown>;
+  children: (child: "selected_track") => Promise<unknown>;
   /**
    * Observes a song-view property from Live.
    * @param property - Song-view property to observe.
@@ -258,9 +258,9 @@ export interface LiveTrack {
    */
   get: (property: TrackProperty) => Promise<unknown>;
   /**
-   * Parsed numeric track id, when available.
+   * Track ID supplied by the Live client.
    */
-  id?: number;
+  id?: number | string;
   /**
    * Observes a track property from Live.
    * @param property - Track property to observe.

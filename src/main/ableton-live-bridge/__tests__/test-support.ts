@@ -113,7 +113,7 @@ export function createHarness(): LiveHarness {
     observe: vi.fn(resolvedUndefined),
   };
   const songView: LiveSongView = {
-    get: vi.fn(resolvedUndefined),
+    children: vi.fn(resolvedUndefined),
     observe: vi.fn(resolvedUndefined),
   };
 

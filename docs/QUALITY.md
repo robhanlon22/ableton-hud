@@ -38,7 +38,7 @@ Use this file as the source of truth for validation routing and reporting.
   - runs Vitest with shuffled file and test order
   - replay a specific order with `VITEST_SEQUENCE_SEED=<seed> pnpm test`
 
-`pnpm run typecheck` invokes the TypeScript 7 native compiler explicitly.
+`pnpm run typecheck` uses the native TypeScript 7 compiler (`tsc` from the `typescript7` alias).
 The `typescript` dependency aliases `@typescript/typescript6` so ESLint and
 other tools retain the TypeScript 6 compiler API, following TypeScript's
 [documented compatibility setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
@@ -72,6 +72,7 @@ other tools retain the TypeScript 6 compiler API, following TypeScript's
   - runs `pnpm test` on `windows-latest` and `macos-latest`
 - `E2E`
   - runs `pnpm run test:e2e` on `windows-latest` and `macos-latest`
+  - installs the Electron binary before Playwright starts its per-test timeout
   - captures HUD screenshots on CI and uploads `test-results/playwright`
     as a workflow artifact on every run
   - on Windows CI, uses a native screen-region capture helper and forces the

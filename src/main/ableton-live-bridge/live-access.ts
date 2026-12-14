@@ -183,12 +183,12 @@ export class LiveBridgeAccess {
   }
 
   /**
-   * Reads the selected-track song-view property.
+   * Loads the selected track from the song view.
    * @param property - Song-view property to read.
    * @returns The raw property payload when available.
    */
   async safeSongViewGet(property: "selected_track"): Promise<unknown> {
-    return this.safeCall(() => this.songView.get(property));
+    return this.safeCall(() => this.songView.children(property));
   }
 
   /**

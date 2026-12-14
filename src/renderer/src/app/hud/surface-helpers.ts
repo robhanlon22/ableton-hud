@@ -82,7 +82,7 @@ export function counterTextClassName(
  * @param value - Optional name value from HUD state.
  * @returns A trimmed display string, or a minimal placeholder when absent.
  */
-export function displayName(value: null | string | undefined): string {
+export function displayName(value: HudState["clipName"]): string {
   if (typeof value !== "string") {
     return PLACEHOLDER_LABEL;
   }
@@ -118,7 +118,7 @@ export function frameClassName(
  * @returns Inline style properties, or `undefined` when no color exists.
  */
 export function metadataPillStyle(
-  color: null | number | undefined,
+  color: HudState["clipColor"],
 ): CSSProperties | undefined {
   if (typeof color !== "number") {
     return undefined;

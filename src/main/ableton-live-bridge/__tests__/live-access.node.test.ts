@@ -191,7 +191,7 @@ it("returns undefined when song-level Live calls reject", async () => {
   harness.instance.song.observe = vi.fn(() =>
     rejected(new Error("song-observe failure")),
   );
-  harness.instance.songView.get = vi.fn(() =>
+  harness.instance.songView.children = vi.fn(() =>
     rejected(new Error("song-view-get failure")),
   );
   harness.instance.songView.observe = vi.fn(() => {

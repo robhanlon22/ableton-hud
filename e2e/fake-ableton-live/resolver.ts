@@ -32,7 +32,8 @@ const CLIP_PATH_PATTERN = /^live_set tracks (\d+) clip_slots (\d+) clip$/u;
 /**
  *
  */
-type LiveProperty = boolean | number | string | undefined;
+type LiveProperty =
+  boolean | number | SerializedLiveObject[] | string | undefined;
 
 /**
  * Captures the track and clip-slot indexes parsed from a Live object path.
@@ -68,6 +69,11 @@ export function resolveChildren(
   child: string,
   index?: number,
 ): SerializedLiveObject[] {
+  if (path === LIVE_SET_VIEW_PATH && child === SELECTED_TRACK_PROPERTY) {
+    return resolveLiveSetChildren(snapshot, TRACKS_CHILD).filter(
+      (track) => track.id === String(snapshot.selectedTrackId),
+    );
+  }
   if (path === LIVE_SET_PATH) {
     return selectByIndex(resolveLiveSetChildren(snapshot, child), index);
   }
@@ -91,7 +97,7 @@ export function resolveGet(
   property: string,
 ): LiveProperty {
   if (path === LIVE_SET_VIEW_PATH && property === SELECTED_TRACK_PROPERTY) {
-    return snapshot.selectedTrackId;
+    return resolveChildren(snapshot, path, property);
   }
 
   return path === LIVE_SET_PATH

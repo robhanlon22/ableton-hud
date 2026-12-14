@@ -107,7 +107,7 @@ it("returns typed Live surfaces and values from valid accessors", async () => {
     observe: vi.fn(() => resolved(cleanup)),
   };
   const songView = {
-    get: vi.fn(() => resolved({ path: DIRECT_PATH })),
+    children: vi.fn(() => resolved({ path: DIRECT_PATH })),
     observe: vi.fn(() => resolved(cleanup)),
   };
   const access = new LiveBridgeAccess(
@@ -180,7 +180,7 @@ it("normalizes invalid payloads to undefined or empty collections", async () => 
     observe: vi.fn(() => resolved("noop")),
   };
   const songView = {
-    get: vi.fn(() => resolved({ bad: true })),
+    children: vi.fn(() => resolved({ bad: true })),
     observe: vi.fn(() => resolved("noop")),
   };
   const access = new LiveBridgeAccess(
@@ -260,7 +260,7 @@ it("normalizes rejected accessors to undefined", async () => {
     observe: vi.fn(() => rejected(new Error("song-observe"))),
   };
   const songView = {
-    get: vi.fn(() => rejected(new Error("song-view-get"))),
+    children: vi.fn(() => rejected(new Error("song-view-get"))),
     observe: vi.fn(() => rejected(new Error("song-view-observe"))),
   };
   const access = new LiveBridgeAccess(
@@ -337,7 +337,7 @@ it("resolves direct ids, raw ids, parsed paths, and fallbacks", async () => {
     observe: vi.fn(() => Promise.resolve()),
   };
   const songView = {
-    get: vi.fn(() => Promise.resolve()),
+    children: vi.fn(() => Promise.resolve()),
     observe: vi.fn(() => Promise.resolve()),
   };
   const access = new LiveBridgeAccess(
