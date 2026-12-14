@@ -54,8 +54,9 @@ can verify the connection to Live itself.
 ## CI and evidence
 
 [CI](../.github/workflows/ci.yml) uses [shared setup](../.github/actions/setup-ci/action.yml)
-and runs lint, tests, Electron tests and packaging on macOS 15 and Windows for
-pull requests, pushes to `main` and `v*` tags. CI lint sets `SKIP=test-suite`
+and runs lint, tests, Electron tests and packaging on Intel Macs running
+macOS 15 and on Windows for pull requests, pushes to `main` and `v*` tags.
+The macOS build includes both Intel and Apple Silicon. CI lint sets `SKIP=test-suite`
 because the separate test job runs coverage. The reusable
 [debug action](../.github/actions/debug-tmate/action.yml) is available for
 manual dispatches and defaults to actor-only access.
