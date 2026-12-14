@@ -21,7 +21,7 @@ jobs:
       matrix:
         os:
           - windows-latest
-          - macos-latest
+          - macos-15
 
     steps:
       - name: Checkout
@@ -56,7 +56,7 @@ jobs:
         include:
           - os: windows-latest
             playwright_cache_path: ~/AppData/Local/ms-playwright
-          - os: macos-latest
+          - os: macos-15
             playwright_cache_path: ~/Library/Caches/ms-playwright
 
     steps:
@@ -98,7 +98,7 @@ jobs:
             e2e_theme: dark
             electron_cache_path: ~/AppData/Local/electron/Cache
             playwright_cache_path: ~/AppData/Local/ms-playwright
-          - os: macos-latest
+          - os: macos-15
             report_tag: macos
             e2e_theme: dark
             electron_cache_path: ~/Library/Caches/electron
@@ -162,7 +162,7 @@ jobs:
           - os: windows-latest
             electron_cache_path: ~/AppData/Local/electron/Cache
             electron_builder_cache_path: ~/AppData/Local/electron-builder/Cache
-          - os: macos-latest
+          - os: macos-15
             electron_cache_path: ~/Library/Caches/electron
             electron_builder_cache_path: ~/Library/Caches/electron-builder
 
@@ -285,7 +285,7 @@ jobs:
       - test
       - e2e
       - build
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
@@ -330,5 +330,6 @@ jobs:
 
           gh release create "${TAG}" "${release_files[@]}" \
             --title "${TAG}" \
+            --notes "Check the [Live version and Max for Live device for this release](https://github.com/${GH_REPO}/blob/${TAG}/README.md#2-install-the-ableton-bridge) before upgrading." \
             --generate-notes \
             --verify-tag

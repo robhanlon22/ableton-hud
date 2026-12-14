@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import {
   _electron as electron,
@@ -15,6 +16,7 @@ import { z } from "zod";
 const MAIN_ENTRY = path.resolve(process.cwd(), "out/main/index.js");
 const PROFILE_DIR_PREFIX = "ableton-hud-playwright-home-";
 const HUD_BOOTSTRAP_WAIT_MS = 300;
+const ELECTRON_QUIT_GRACE_MS = 5000;
 const SCREENSHOT_ARTIFACT_INDEX_WIDTH = 2;
 const SCREENSHOT_FRAME_SETTLE_RAF_COUNT = 2;
 const SCREENSHOT_FRAME_SETTLE_DELAY_MS = 100;
@@ -169,7 +171,7 @@ export async function closeHudApp(
     await attachHudScreenshot(app, options).catch((error: unknown) => {
       process.stderr.write(`HUD screenshot failed: ${String(error)}\n`);
     });
-    await app.electronApp.close();
+    await closeElectron(app.electronApp);
   } finally {
     if (removeProfile) {
       await rm(app.tempHome, { force: true, recursive: true });
@@ -204,7 +206,7 @@ export async function launchHudApp(
     };
   } catch (error) {
     if (electronApp) {
-      await electronApp.close().catch(ignoreLaunchCleanupError);
+      await closeElectron(electronApp).catch(ignoreLaunchCleanupError);
     }
     if (existingTempHome === undefined) {
       await rm(temporaryHome, { force: true, recursive: true });
@@ -409,6 +411,50 @@ async function captureWindowsWindowScreenshot(
     );
     return false;
   }
+}
+
+/**
+ * Let Electron quit normally, then reap a stuck macOS test process group.
+ * Playwright launches Electron as the group leader on macOS and waits for all
+ * its stdio pipes to close. A network helper can hold them after the app exits.
+ * @param electronApp - The app launched for this test.
+ */
+async function closeElectron(electronApp: ElectronApplication): Promise<void> {
+  const { pid } = electronApp.process();
+  if (pid === undefined || pid <= 1 || process.platform !== "darwin") {
+    await electronApp.close();
+    return;
+  }
+
+  const closing = electronApp.close();
+  const timer = new AbortController();
+  try {
+    const expired = await Promise.race([
+      closing,
+      delay(ELECTRON_QUIT_GRACE_MS, true, { signal: timer.signal }),
+    ]);
+    if (!expired) {
+      return;
+    }
+  } finally {
+    timer.abort();
+  }
+
+  try {
+    process.kill(-pid, "SIGKILL");
+    process.stderr.write("Stopped a stalled Electron test process group.\n");
+  } catch (error) {
+    // The group may have exited while Playwright was closing its pipes.
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ESRCH"
+    )) {
+      throw error;
+    }
+  }
+  // Wait for Playwright to observe shutdown before deleting the profile.
+  await closing;
 }
 
 /**

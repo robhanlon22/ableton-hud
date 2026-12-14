@@ -126,7 +126,8 @@ export class FakeAbletonLiveServer {
    */
   async stop(): Promise<void> {
     this.stopTicking();
-    this.closeClients();
+    // A stalled client cannot complete the WebSocket close handshake.
+    this.crashConnections();
 
     const webSocketServer = this.wss;
     if (!webSocketServer) {
@@ -174,17 +175,6 @@ export class FakeAbletonLiveServer {
       this.snapshot.tracks[TRACK_INDEX].clipSlots[SLOT_INDEX].clip
         .playingPosition,
     );
-  }
-
-  /**
-   * Closes all connected websocket clients and clears observer state.
-   */
-  private closeClients(): void {
-    for (const client of this.clients) {
-      client.close();
-    }
-    this.clients.clear();
-    this.observers.clear();
   }
 
   /**
