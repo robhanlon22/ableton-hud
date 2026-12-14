@@ -1,5 +1,9 @@
-onlyBuiltDependencies:
-  - "@serialport/bindings-cpp"
-  - electron
-  - electron-winstaller
-  - esbuild
+allowBuilds:
+  "@serialport/bindings-cpp": true
+  electron: true
+  electron-winstaller: true
+  esbuild: true
+
+# TSDoc 0.5.4 pins utilities that require TypeScript <6. Use the parser's TS6-compatible line.
+overrides:
+  "eslint-plugin-tsdoc@0.5.4>@typescript-eslint/utils": "^8.75.0"

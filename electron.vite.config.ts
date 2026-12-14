@@ -12,7 +12,7 @@ export default defineConfig({
         include: ["electron"],
       },
       outDir: "out/main",
-      rollupOptions: {
+      rolldownOptions: {
         external: ["electron"],
         input: {
           index: path.resolve(projectRootDirectory, "src/main/index.ts"),
@@ -29,7 +29,7 @@ export default defineConfig({
         include: ["electron"],
       },
       outDir: "out/preload",
-      rollupOptions: {
+      rolldownOptions: {
         external: ["electron"],
         input: {
           index: path.resolve(projectRootDirectory, "src/preload/index.ts"),

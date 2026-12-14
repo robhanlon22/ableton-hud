@@ -32,7 +32,8 @@ const CLIP_PATH_PATTERN = /^live_set tracks (\d+) clip_slots (\d+) clip$/u;
 /**
  *
  */
-type LiveProperty = boolean | number | string | undefined;
+type LiveProperty =
+  boolean | number | SerializedLiveObject[] | string | undefined;
 
 /**
  * Captures the track and clip-slot indexes parsed from a Live object path.
@@ -68,16 +69,19 @@ export function resolveChildren(
   child: string,
   index?: number,
 ): SerializedLiveObject[] {
+  if (path === LIVE_SET_VIEW_PATH && child === SELECTED_TRACK_PROPERTY) {
+    return resolveLiveSetChildren(snapshot, TRACKS_CHILD).filter(
+      (track) => track.id === String(snapshot.selectedTrackId),
+    );
+  }
   if (path === LIVE_SET_PATH) {
     return selectByIndex(resolveLiveSetChildren(snapshot, child), index);
   }
 
   const clipSlotChildren = resolveClipSlotChildren(snapshot, path, child);
-  if (clipSlotChildren) {
-    return selectByIndex(clipSlotChildren, index);
-  }
-
-  return resolveClipChildren(snapshot, path, child) ?? [];
+  return clipSlotChildren
+    ? selectByIndex(clipSlotChildren, index)
+    : (resolveClipChildren(snapshot, path, child) ?? []);
 }
 
 /**
@@ -93,19 +97,15 @@ export function resolveGet(
   property: string,
 ): LiveProperty {
   if (path === LIVE_SET_VIEW_PATH && property === SELECTED_TRACK_PROPERTY) {
-    return snapshot.selectedTrackId;
+    return resolveChildren(snapshot, path, property);
   }
 
-  if (path === LIVE_SET_PATH) {
-    return resolveSongProperty(snapshot.song, property);
-  }
-
-  return (
-    resolveTrackProperty(snapshot, path, property) ??
-    resolveSceneProperty(snapshot, path, property) ??
-    resolveClipSlotProperty(snapshot, path, property) ??
-    resolveClipProperty(snapshot, path, property)
-  );
+  return path === LIVE_SET_PATH
+    ? resolveSongProperty(snapshot.song, property)
+    : (resolveTrackProperty(snapshot, path, property) ??
+        resolveSceneProperty(snapshot, path, property) ??
+        resolveClipSlotProperty(snapshot, path, property) ??
+        resolveClipProperty(snapshot, path, property));
 }
 
 /**
@@ -192,11 +192,11 @@ const resolveClipChildren = (
 
   const { slotIndex, trackIndex } = indexes;
   const slot = snapshot.tracks.at(trackIndex)?.clipSlots.at(slotIndex);
-  if (!slot?.hasClip) {
-    return [EMPTY_CLIP_CHILD];
-  }
-
-  return [createRawClip(slot.clip, trackIndex, slotIndex)];
+  return [
+    slot?.hasClip
+      ? createRawClip(slot.clip, trackIndex, slotIndex)
+      : EMPTY_CLIP_CHILD,
+  ];
 };
 
 /**
@@ -248,14 +248,10 @@ const resolveClipSlotProperty = (
   property: string,
 ): boolean | undefined => {
   const indexes = parseClipSlotIndexes(path);
-  if (!indexes || property !== "has_clip") {
-    return undefined;
-  }
-
-  return (
-    snapshot.tracks.at(indexes.trackIndex)?.clipSlots.at(indexes.slotIndex)
-      ?.hasClip ?? false
-  );
+  return indexes && property === "has_clip"
+    ? (snapshot.tracks.at(indexes.trackIndex)?.clipSlots.at(indexes.slotIndex)
+        ?.hasClip ?? false)
+    : undefined;
 };
 
 /**
@@ -440,10 +436,7 @@ const parsePathIndexes = (
  * @returns The original list or a single-item slice.
  */
 const selectByIndex = <T>(items: T[], index?: number): T[] => {
-  if (index === undefined) {
-    return items;
-  }
-  return items.slice(index, index + 1);
+  return index === undefined ? items : items.slice(index, index + 1);
 };
 
 /**

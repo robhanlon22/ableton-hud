@@ -1,5 +1,5 @@
 import type { HudState } from "@shared/types";
-import type { RefObject } from "react";
+import type { Ref } from "react";
 
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
@@ -41,7 +41,7 @@ import {
  */
 export interface HudSurfaceProperties {
   /** Ref used to measure the compact counter panel. */
-  compactPanelRef: RefObject<HTMLDivElement | null>;
+  compactPanelRef: Ref<HTMLDivElement>;
   /** Whether the HUD is currently rendering its compact layout. */
   isCompactView: boolean;
   /** Whether the beat flash accent should be active. */
@@ -63,7 +63,7 @@ export interface HudSurfaceProperties {
  */
 interface CounterPanelProperties {
   /** Ref used to measure the compact counter panel. */
-  compactPanelRef: RefObject<HTMLDivElement | null>;
+  compactPanelRef: Ref<HTMLDivElement>;
   /** Whether the HUD is currently rendering its compact layout. */
   isCompactView: boolean;
   /** Whether the beat flash accent should be active. */
@@ -426,9 +426,9 @@ const statusIcon = (status: StatusKind): React.JSX.Element => {
   if (status === "playing") {
     return <Play aria-hidden className="h-3.5 w-3.5 fill-current" />;
   }
-  if (status === "stopped") {
-    return <Square aria-hidden className="h-3 w-3 fill-current" />;
-  }
-
-  return <WifiOff aria-hidden className="h-3.5 w-3.5" />;
+  return status === "stopped" ? (
+    <Square aria-hidden className="h-3 w-3 fill-current" />
+  ) : (
+    <WifiOff aria-hidden className="h-3.5 w-3.5" />
+  );
 };

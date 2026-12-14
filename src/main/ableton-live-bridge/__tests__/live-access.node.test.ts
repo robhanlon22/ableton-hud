@@ -120,11 +120,9 @@ it("filters invalid Live surface shapes and non-function cleanups", async () => 
   // arrange
   const { harness, session: bridge } = await createSession();
   harness.instance.song.child = vi.fn((child: "scenes" | "tracks") => {
-    if (child === "tracks") {
-      return resolved({ bad: true });
-    }
-
-    return resolved({ get: vi.fn(() => resolved("x")) });
+    return child === "tracks"
+      ? resolved({ bad: true })
+      : resolved({ get: vi.fn(() => resolved("x")) });
   });
   harness.instance.song.children = vi.fn(() => {
     return resolved([createLiveTrack(), { bad: true }]);
@@ -193,7 +191,7 @@ it("returns undefined when song-level Live calls reject", async () => {
   harness.instance.song.observe = vi.fn(() =>
     rejected(new Error("song-observe failure")),
   );
-  harness.instance.songView.get = vi.fn(() =>
+  harness.instance.songView.children = vi.fn(() =>
     rejected(new Error("song-view-get failure")),
   );
   harness.instance.songView.observe = vi.fn(() => {

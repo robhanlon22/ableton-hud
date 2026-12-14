@@ -134,6 +134,45 @@ it("normalizes payload helper objects", async () => {
   });
 });
 
+it("matches decimal Live IDs with legacy numeric selections", async () => {
+  // arrange
+  const { defaultPayloadNormalizers: normalizers } =
+    await loadNormalizersModule();
+  const stringId = String(RAW_TRACK_ID);
+
+  // act
+  const legacy = normalizers.normalizeSelectedTrackPayload(RAW_TRACK_ID);
+  const selection = normalizers.normalizeSelectedTrackPayload(stringId);
+  const track = normalizers.normalizeTrackRef({
+    id: stringId,
+    raw: { id: RAW_TRACK_ID },
+  });
+
+  // assert
+  expect(selection.directId).toBe(RAW_TRACK_ID);
+  expect(selection).toEqual(legacy);
+  expect(track.id).toBe(selection.directId);
+  expect(track.rawId).toBe(selection.directId);
+});
+
+it("rejects invalid Live IDs without coercing them to track numbers", async () => {
+  // arrange
+  const { defaultPayloadNormalizers: normalizers } =
+    await loadNormalizersModule();
+
+  // act
+  const selection = normalizers.normalizeSelectedTrackPayload("42oops");
+  const track = normalizers.normalizeTrackRef({
+    id: "9007199254740993",
+    raw: { id: "" },
+  });
+
+  // assert
+  expect(selection.directId).toBeUndefined();
+  expect(track.id).toBeUndefined();
+  expect(track.rawId).toBeUndefined();
+});
+
 it("creates a live client when the constructor exposes song surfaces", async () => {
   // arrange
   vi.doMock("ableton-live", () => ({

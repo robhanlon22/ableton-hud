@@ -58,7 +58,8 @@ Primary user outcomes:
 
 - Full view can collapse to a counter-only compact view.
 - Compact view hides the metadata header and footer controls.
-- Compact mode should resize the window to fit the counter panel.
+- Compact mode resizes the window to fit the counter panel. Playback updates
+  during resizing must preserve the layout the user just selected.
 - Expanding restores the full layout.
 
 ## Visual Expectations

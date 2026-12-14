@@ -9,7 +9,7 @@ A small desktop HUD for Ableton Live that shows the current clip position in
 
 > [!IMPORTANT]
 > Ableton HUD depends on the upstream `ableton-live` Max device.
-> The upstream bridge README lists `Ableton Live 11` and `Max 4 Live` as
+> The upstream bridge README lists `Ableton Live 12` and `Max for Live` as
 > requirements, and it requires you to load `external/LiveAPI.amxd` in Live
 > before the HUD can connect.
 
@@ -137,6 +137,8 @@ A small desktop HUD for Ableton Live that shows the current clip position in
 
 ### 1. Download and launch the app
 
+macOS builds require macOS 13 (Ventura) or later.
+
 Grab the latest release from GitHub Releases:
 
 - macOS:
@@ -173,7 +175,8 @@ The upstream setup is simple:
      from the upstream repository.
    - If you are working from this repo after `pnpm install`, the file already
      exists at `node_modules/ableton-live/external/LiveAPI.amxd`.
-2. Open Ableton Live.
+2. Open Ableton Live. If you used an earlier bridge, replace the device in
+   each set with the updated `LiveAPI.amxd` from `ableton-live` 12.4.
 3. Drag `LiveAPI.amxd` onto any track.
    - The upstream README explicitly says any track is fine.
    - Putting it on the Master Track is a simple default.
@@ -224,8 +227,8 @@ If the HUD launches but shows a disconnected state, jump to
 
 ### Requirements
 
-- Node.js 22+
-- pnpm 10+
+- Node.js 22.22.2+ on the 22.x release line, or 24.15.0+ on the 24.x release line
+- pnpm 12, using the version pinned in `package.json`
 - Ableton Live plus Max for Live if you want to test against a real Live
   session
 
@@ -269,10 +272,12 @@ pre-commit run --all-files
 Useful notes:
 
 - `pnpm run lint` is the zero-warning lint gate.
+- `pnpm run typecheck` uses TypeScript 7's native compiler. ESLint uses the
+  TypeScript 6 compatibility API installed under the `typescript` package name.
 - `pnpm test` randomizes file order and in-file test order.
 - Reproduce a shuffled Vitest run with
   `VITEST_SEQUENCE_SEED=<seed> pnpm test`.
-- `pnpm run test:e2e` builds first, then runs the Playwright Electron suite.
+- `pnpm run test:e2e` builds the HUD and installs Electron before starting Playwright.
 
 ### Build release targets locally
 

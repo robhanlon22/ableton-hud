@@ -17,6 +17,7 @@ import {
   MIN_PORT_NUMBER,
 } from "./types";
 
+const TRACK_ID_PATTERN = /^\d+$/u;
 const TRACK_PATH_PATTERN = /tracks\s+(\d+)/u;
 
 /**
@@ -44,15 +45,11 @@ export function resolveLivePort(value: string | undefined): number {
   }
 
   const parsed = Number.parseInt(value, 10);
-  if (
-    !Number.isInteger(parsed) ||
+  return !Number.isInteger(parsed) ||
     parsed < MIN_PORT_NUMBER ||
     parsed > MAX_PORT_NUMBER
-  ) {
-    return DEFAULT_BRIDGE_PORT;
-  }
-
-  return parsed;
+    ? DEFAULT_BRIDGE_PORT
+    : parsed;
 }
 
 /**
@@ -84,11 +81,9 @@ export function toBoolean(value: unknown): boolean {
  */
 export function toColorValue(value: unknown): number | undefined {
   const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    return undefined;
-  }
-
-  return (Math.round(parsed) >>> 0) & MAX_RGB_COLOR;
+  return Number.isFinite(parsed)
+    ? (Math.round(parsed) >>> 0) & MAX_RGB_COLOR
+    : undefined;
 }
 
 /**
@@ -122,16 +117,12 @@ export function toStringValue(value: unknown): string {
     return value;
   }
 
-  if (
-    typeof value === "number" ||
+  return typeof value === "number" ||
     typeof value === "boolean" ||
     typeof value === "bigint" ||
     typeof value === "symbol"
-  ) {
-    return String(value);
-  }
-
-  return "";
+    ? String(value)
+    : "";
 }
 
 /**
@@ -151,11 +142,20 @@ function createDefaultLiveClient(options: LiveFactoryOptions): LiveClient {
  */
 function createLiveClient(host: string, port: number): LiveClient {
   const liveClient = new AbletonLive({ host, port });
-  if (liveClient.song !== undefined && liveClient.songView !== undefined) {
+  if (hasSongSurfaces(liveClient)) {
     return liveClient;
   }
 
   throw new TypeError("Ableton Live client did not expose song surfaces.");
+}
+
+/**
+ * Verifies the runtime bridge exposes both surfaces before subscribing.
+ * @param client - Client returned by the installed Live library.
+ * @returns Whether the song and song view are present.
+ */
+function hasSongSurfaces(client: Partial<LiveClient>): boolean {
+  return client.song !== undefined && client.songView !== undefined;
 }
 
 /**
@@ -184,9 +184,10 @@ function normalizeCleanup(cleanup: unknown): ObserverCleanup | undefined {
 function normalizeSelectedTrackPayload(
   payload: unknown,
 ): NormalizedSelectedTrackPayload {
-  if (typeof payload === "number" && Number.isInteger(payload)) {
+  const directId = readTrackId(payload);
+  if (directId !== undefined) {
     return {
-      directId: payload,
+      directId,
       path: undefined,
       rawPath: undefined,
     };
@@ -209,15 +210,11 @@ function normalizeSelectedTrackPayload(
 function normalizeTrackReference(track: unknown): NormalizedTrackReference {
   const record = toRecord(track);
   const rawRecord = toRecord(record.raw);
-  const directId =
-    typeof record.id === "number" && Number.isFinite(record.id)
-      ? record.id
-      : undefined;
 
   return {
-    id: directId,
+    id: readTrackId(record.id),
     path: readString(record.path),
-    rawId: toFiniteNumber(rawRecord.id),
+    rawId: readTrackId(rawRecord.id),
     rawPath: readString(rawRecord.path),
   };
 }
@@ -232,13 +229,18 @@ function readString(value: unknown): string | undefined {
 }
 
 /**
- * Converts unknown input to a finite number when possible.
- * @param value - The value to parse.
- * @returns The parsed number, or `undefined` for non-finite values.
+ * Reads numeric Live IDs and the decimal strings used by ableton-live 12.4.
+ * @param value - The ID supplied by the bridge.
+ * @returns An exact integer ID, or `undefined` for invalid or imprecise input.
  */
-function toFiniteNumber(value: unknown): number | undefined {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+function readTrackId(value: unknown): number | undefined {
+  const parsed =
+    typeof value === "string" && TRACK_ID_PATTERN.test(value)
+      ? Number(value)
+      : value;
+  return typeof parsed === "number" && Number.isSafeInteger(parsed)
+    ? parsed
+    : undefined;
 }
 
 /**
@@ -251,10 +253,9 @@ function toRecord(value: unknown): Record<string, unknown> {
     return {};
   }
 
-  const record: Record<string, unknown> = {};
-  for (const [key, entryValue] of Object.entries(value)) {
-    record[key] = entryValue;
-  }
+  const record: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value),
+  );
   return record;
 }
 

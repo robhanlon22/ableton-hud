@@ -94,6 +94,54 @@ it("toggles compact view and forwards window resize requests", async () => {
   });
 });
 
+it("keeps the requested layout when a playback update carries the previous window mode", async () => {
+  // arrange
+  const hudApi = installResolvedHudApiMock(
+    makeHudState({ counterText: "1:1:1" }),
+  );
+  await render(<HudApp />);
+  const toggle = page.getByTestId("compact-toggle");
+  const counter = page.getByTestId("counter-text");
+  await expect.element(counter).toHaveTextContent("1:1:1");
+
+  // act
+  await toggle.click();
+  hudApi.emit(makeHudState({ compactView: false, counterText: "1:1:2" }));
+
+  // assert
+  await expect.element(counter).toHaveTextContent("1:1:2");
+  await expect.element(toggle).toHaveAttribute("aria-label", "Show full HUD");
+  await vi.waitFor(() => {
+    expect(hudApi.setCompactView).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true }),
+    );
+  });
+});
+
+it("follows window state again after main confirms the requested layout", async () => {
+  // arrange
+  const hudApi = installResolvedHudApiMock(makeHudState({ compactView: true }));
+  await render(<HudApp />);
+  const toggle = page.getByTestId("compact-toggle");
+  const counter = page.getByTestId("counter-text");
+  await expect.element(toggle).toHaveAttribute("aria-label", "Show full HUD");
+
+  // act
+  await toggle.click();
+  hudApi.emit(makeHudState({ compactView: true, counterText: "2:1:1" }));
+  await expect.element(counter).toHaveTextContent("2:1:1");
+  await expect
+    .element(toggle)
+    .toHaveAttribute("aria-label", "Switch to compact view");
+  hudApi.emit(makeHudState({ compactView: false, counterText: "2:1:2" }));
+  await expect.element(counter).toHaveTextContent("2:1:2");
+  hudApi.emit(makeHudState({ compactView: true, counterText: "2:1:3" }));
+
+  // assert
+  await expect.element(counter).toHaveTextContent("2:1:3");
+  await expect.element(toggle).toHaveAttribute("aria-label", "Show full HUD");
+});
+
 it("restores full view when compact resize request fails", async () => {
   // arrange
   const hudApi = installResolvedHudApiMock(
