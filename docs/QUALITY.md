@@ -40,16 +40,26 @@ Vitest shuffles files and tests. To reproduce an ordering failure, set
 The [harness](../e2e/hud/harness.ts) launches `out/main/index.js` with a
 temporary profile and the [fake Live server](../e2e/fake-ableton-live/server.ts).
 Keep [Playwright](../playwright.electron.config.ts) serial with one worker and
-traces retained on failure. A passing run verifies the simulated transport.
+traces retained on failure.
+
+On macOS, a helper process can keep Playwright’s pipes open after Electron
+exits. If shutdown takes more than five seconds, the harness stops the test
+app’s process group and waits for Playwright to finish before removing the
+profile. The test that cancels quit deliberately exercises this fallback.
+
+A passing run verifies the simulated transport.
 Only a session with the [Max device](../README.md#2-install-the-ableton-bridge)
 can verify the connection to Live itself.
 
 ## CI and evidence
 
 [CI](../.github/workflows/ci.yml) uses [shared setup](../.github/actions/setup-ci/action.yml)
-and runs lint, tests, Electron tests and packaging on macOS and Windows for
-pull requests, pushes to `main` and `v*` tags. CI lint sets `SKIP=test-suite`
-because the separate test job runs coverage. The reusable
+and runs lint, tests, Electron tests and packaging on Intel Macs running
+macOS 15 and on Windows for pull requests, pushes to `main` and `v*` tags.
+Each platform runs all four checks on one runner to avoid waiting for a
+separate Mac for each check. CI lint sets `SKIP=test-suite` because the next
+step runs coverage. The macOS build includes both Intel and Apple Silicon.
+The reusable
 [debug action](../.github/actions/debug-tmate/action.yml) is available for
 manual dispatches and defaults to actor-only access.
 
@@ -59,11 +69,11 @@ manual dispatches and defaults to actor-only access.
   Check the job log for capture fallbacks. A renderer screenshot shows HUD
   content but omits the native window frame. Attach a screenshot or recording
   to the PR.
-- **Published report** — Successful E2E jobs upload `playwright-blob-report-*`.
+- **Published report** — Successful Electron tests produce `playwright-blob-report-*`.
   On `main`, CI [stages](../scripts/stage-playwright-blob-reports.sh) and
   merges both platforms' reports for [GitHub Pages](https://robhanlon22.github.io/ableton-hud/).
   To refresh the README, use the [screenshot skill](../.agents/skills/refresh-readme-screenshots/SKILL.md).
 - **Releases** — Only `v*` tags stage the [macOS zip](../scripts/package-release-macos.sh)
   and [Windows installer](../scripts/package-release-windows.ps1) with checksums.
-  After the checks pass on both platforms, the release job publishes the same run's
+  After the checks pass on both platforms, the Ubuntu release job publishes the same run's
   `release-assets-macos` and `release-assets-windows` as an immutable release.

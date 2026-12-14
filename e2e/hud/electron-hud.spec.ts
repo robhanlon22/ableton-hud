@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { existsSync } from "node:fs";
 
 import { FakeAbletonLiveServer } from "../fake-ableton-live/index";
 import {
   closeHudApp,
+  expectPersistedPrefs,
   launchHudApp,
   readPersistedPrefs,
   readWindowOverlayState,
@@ -147,14 +149,19 @@ test("toggles compact mode and resizes window to counter panel", async () => {
 
 test("restores full size after compact relaunch cycle", async () => {
   // arrange
+  // act
   const app = await launchHudApp({ livePort: fakeServer.port });
   const stableHome = app.tempHome;
-  await waitForHudBootstrap(app);
-  // act
-  await setWindowContentSize(app, FULL_DETAILS_WINDOW_SIZE);
+  const compactPrefs = {
+    compactMode: true,
+    windowBounds: expect.objectContaining(FULL_DETAILS_WINDOW_SIZE),
+  };
 
   // assert
   try {
+    await waitForHudBootstrap(app);
+    await setWindowContentSize(app, FULL_DETAILS_WINDOW_SIZE);
+
     const fullSize = await waitForStableWindowContentSize(app);
     expect(fullSize).toEqual(FULL_DETAILS_WINDOW_SIZE);
     const compactToggle = app.page.getByTestId("compact-toggle");
@@ -165,12 +172,7 @@ test("restores full size after compact relaunch cycle", async () => {
     await compactToggle.click();
     await expect(compactToggle).toHaveAttribute("aria-label", "Show full HUD");
     await expect(app.page.getByTestId("mode-toggle")).toHaveCount(0);
-    await expect
-      .poll(async () => readPersistedPrefs(stableHome))
-      .toMatchObject({
-        compactMode: true,
-        windowBounds: expect.objectContaining(FULL_DETAILS_WINDOW_SIZE),
-      });
+    await expectPersistedPrefs(stableHome, compactPrefs);
   } finally {
     await closeHudApp(app, {
       removeProfile: false,
@@ -178,12 +180,7 @@ test("restores full size after compact relaunch cycle", async () => {
     });
   }
 
-  await expect
-    .poll(async () => readPersistedPrefs(stableHome))
-    .toMatchObject({
-      compactMode: true,
-      windowBounds: expect.objectContaining(FULL_DETAILS_WINDOW_SIZE),
-    });
+  expect(await readPersistedPrefs(stableHome)).toMatchObject(compactPrefs);
 
   const relaunchedApp = await launchHudApp({
     existingTempHome: stableHome,
@@ -216,13 +213,14 @@ test("restores full size after compact relaunch cycle", async () => {
 test("automatically reconnects after an unexpected live socket drop", async () => {
   // arrange
   const initialPort = fakeServer.port;
-  const app = await launchHudApp({ livePort: fakeServer.port });
-  await waitForHudBootstrap(app);
   // act
-  await app.page.locator("[aria-label='Playing']").waitFor();
+  const app = await launchHudApp({ livePort: fakeServer.port });
 
   // assert
   try {
+    await waitForHudBootstrap(app);
+    await app.page.locator("[aria-label='Playing']").waitFor();
+
     fakeServer.setTrack({ name: "Track A" });
     fakeServer.setScene({ name: "Scene A" });
     fakeServer.setClip({
@@ -273,6 +271,34 @@ test("automatically reconnects after an unexpected live socket drop", async () =
   }
 });
 
+test("cleans up a macOS test app that cancels quit", async () => {
+  // arrange
+  // Playwright launches a shell on Windows. The watchdog runs only on macOS.
+  test.skip(process.platform !== "darwin", "macOS shutdown watchdog");
+  const app = await launchHudApp({ livePort: fakeServer.port });
+  const child = app.electronApp.process();
+
+  // act
+  try {
+    await app.electronApp.evaluate(({ app }) => {
+      // Reproduce a helper keeping Playwright's pipes open after the main process exits.
+      process
+        .getBuiltinModule("node:child_process")
+        .spawn("/bin/sleep", ["35"], { stdio: "inherit" })
+        .unref();
+      app.once("before-quit", (event) => {
+        event.preventDefault();
+      });
+    });
+  } finally {
+    await closeHudApp(app);
+  }
+
+  // assert
+  expect(child.signalCode).toBe("SIGKILL");
+  expect(existsSync(app.tempHome)).toBe(false);
+});
+
 test.describe("Fullscreen overlay policy", () => {
   // Only macOS uses the all-workspaces flag for fullscreen windows.
   test.skip(
@@ -320,11 +346,7 @@ test.describe("Fullscreen overlay policy", () => {
           alwaysOnTop: false,
           visibleOnAllWorkspaces: false,
         });
-      await expect
-        .poll(async () => readPersistedPrefs(app.tempHome))
-        .toMatchObject({
-          alwaysOnTop: false,
-        });
+      await expectPersistedPrefs(app.tempHome, { alwaysOnTop: false });
 
       await toggleButton.click();
       await expect(toggleButton).toHaveAttribute(
@@ -337,11 +359,7 @@ test.describe("Fullscreen overlay policy", () => {
           alwaysOnTop: true,
           visibleOnAllWorkspaces: true,
         });
-      await expect
-        .poll(async () => readPersistedPrefs(app.tempHome))
-        .toMatchObject({
-          alwaysOnTop: true,
-        });
+      await expectPersistedPrefs(app.tempHome, { alwaysOnTop: true });
     } finally {
       await closeHudApp(app);
     }
