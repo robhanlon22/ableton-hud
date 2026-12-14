@@ -56,8 +56,10 @@ can verify the connection to Live itself.
 [CI](../.github/workflows/ci.yml) uses [shared setup](../.github/actions/setup-ci/action.yml)
 and runs lint, tests, Electron tests and packaging on Intel Macs running
 macOS 15 and on Windows for pull requests, pushes to `main` and `v*` tags.
-The macOS build includes both Intel and Apple Silicon. CI lint sets `SKIP=test-suite`
-because the separate test job runs coverage. The reusable
+Each platform runs all four checks on one runner to avoid waiting for a
+separate Mac for each check. CI lint sets `SKIP=test-suite` because the next
+step runs coverage. The macOS build includes both Intel and Apple Silicon.
+The reusable
 [debug action](../.github/actions/debug-tmate/action.yml) is available for
 manual dispatches and defaults to actor-only access.
 
@@ -67,7 +69,7 @@ manual dispatches and defaults to actor-only access.
   Check the job log for capture fallbacks. A renderer screenshot shows HUD
   content but omits the native window frame. Attach a screenshot or recording
   to the PR.
-- **Published report** — Successful E2E jobs upload `playwright-blob-report-*`.
+- **Published report** — Successful Electron tests produce `playwright-blob-report-*`.
   On `main`, CI [stages](../scripts/stage-playwright-blob-reports.sh) and
   merges both platforms' reports for [GitHub Pages](https://robhanlon22.github.io/ableton-hud/).
   To refresh the README, use the [screenshot skill](../.agents/skills/refresh-readme-screenshots/SKILL.md).

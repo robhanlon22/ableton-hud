@@ -13,15 +13,23 @@ permissions:
   contents: read
 
 jobs:
-  lint:
-    name: Lint (${{ matrix.os }})
+  validate:
+    name: Validate (${{ matrix.report_tag }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - windows-latest
-          - macos-15-intel
+        include:
+          - os: windows-latest
+            report_tag: windows
+            electron_cache_path: ~/AppData/Local/electron/Cache
+            electron_builder_cache_path: ~/AppData/Local/electron-builder/Cache
+            playwright_cache_path: ~/AppData/Local/ms-playwright
+          - os: macos-15-intel
+            report_tag: macos
+            electron_cache_path: ~/Library/Caches/electron
+            electron_builder_cache_path: ~/Library/Caches/electron-builder
+            playwright_cache_path: ~/Library/Caches/ms-playwright
 
     steps:
       - name: Checkout
@@ -47,32 +55,17 @@ jobs:
           SKIP: test-suite
         run: pre-commit run --all-files
 
-  test:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            playwright_cache_path: ~/AppData/Local/ms-playwright
-          - os: macos-15-intel
-            playwright_cache_path: ~/Library/Caches/ms-playwright
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup CI
-        uses: ./.github/actions/setup-ci
-
-      - name: Cache Playwright browsers
+      - name: Cache Electron, electron-builder and Playwright
         uses: actions/cache@v6
         with:
-          path: ${{ matrix.playwright_cache_path }}
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          path: |
+            ${{ matrix.electron_cache_path }}
+            ${{ matrix.playwright_cache_path }}
+            ${{ matrix.electron_builder_cache_path }}
+          key: >-
+            ci-binaries-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
-            playwright-${{ runner.os }}-${{ runner.arch }}-
+            ci-binaries-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install chromium
@@ -86,45 +79,6 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  e2e:
-    name: E2E (${{ matrix.report_tag }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            report_tag: windows
-            e2e_theme: dark
-            electron_cache_path: ~/AppData/Local/electron/Cache
-            playwright_cache_path: ~/AppData/Local/ms-playwright
-          - os: macos-15-intel
-            report_tag: macos
-            e2e_theme: dark
-            electron_cache_path: ~/Library/Caches/electron
-            playwright_cache_path: ~/Library/Caches/ms-playwright
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup CI
-        uses: ./.github/actions/setup-ci
-
-      - name: Cache Electron and Playwright binaries
-        uses: actions/cache@v6
-        with:
-          path: |
-            ${{ matrix.electron_cache_path }}
-            ${{ matrix.playwright_cache_path }}
-          key: >-
-            e2e-binaries-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            e2e-binaries-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install chromium
-
       - name: Grant macOS screen capture permissions for CI screenshots
         if: runner.os == 'macOS'
         shell: bash
@@ -132,7 +86,7 @@ jobs:
 
       - name: Run Playwright Electron E2E
         env:
-          ABLETON_HUD_E2E_THEME: ${{ matrix.e2e_theme }}
+          ABLETON_HUD_E2E_THEME: dark
           CI_ENVIRONMENT_NAME: ${{ matrix.report_tag }}
         run: pnpm run test:e2e
 
@@ -151,38 +105,6 @@ jobs:
           name: playwright-blob-report-${{ matrix.report_tag }}
           path: blob-report
           if-no-files-found: ignore
-
-  build:
-    name: Build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            electron_cache_path: ~/AppData/Local/electron/Cache
-            electron_builder_cache_path: ~/AppData/Local/electron-builder/Cache
-          - os: macos-15-intel
-            electron_cache_path: ~/Library/Caches/electron
-            electron_builder_cache_path: ~/Library/Caches/electron-builder
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup CI
-        uses: ./.github/actions/setup-ci
-
-      - name: Cache Electron build binaries
-        uses: actions/cache@v6
-        with:
-          path: |
-            ${{ matrix.electron_cache_path }}
-            ${{ matrix.electron_builder_cache_path }}
-          key: >-
-            release-binaries-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            release-binaries-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build release validation target on Windows
         if: runner.os == 'Windows'
@@ -225,7 +147,7 @@ jobs:
   build-pages-report:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     name: Build Playwright Report
-    needs: e2e
+    needs: validate
     permissions:
       contents: read
       pages: write
@@ -280,11 +202,7 @@ jobs:
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     name: Release
-    needs:
-      - lint
-      - test
-      - e2e
-      - build
+    needs: validate
     runs-on: ubuntu-latest
     permissions:
       contents: write

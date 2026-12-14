@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { FakeAbletonLiveServer } from "../fake-ableton-live/index";
 import {
   closeHudApp,
+  expectPersistedPrefs,
   launchHudApp,
   readPersistedPrefs,
   readWindowOverlayState,
@@ -151,6 +152,10 @@ test("restores full size after compact relaunch cycle", async () => {
   // act
   const app = await launchHudApp({ livePort: fakeServer.port });
   const stableHome = app.tempHome;
+  const compactPrefs = {
+    compactMode: true,
+    windowBounds: expect.objectContaining(FULL_DETAILS_WINDOW_SIZE),
+  };
 
   // assert
   try {
@@ -167,12 +172,7 @@ test("restores full size after compact relaunch cycle", async () => {
     await compactToggle.click();
     await expect(compactToggle).toHaveAttribute("aria-label", "Show full HUD");
     await expect(app.page.getByTestId("mode-toggle")).toHaveCount(0);
-    await expect
-      .poll(async () => readPersistedPrefs(stableHome))
-      .toMatchObject({
-        compactMode: true,
-        windowBounds: expect.objectContaining(FULL_DETAILS_WINDOW_SIZE),
-      });
+    await expectPersistedPrefs(stableHome, compactPrefs);
   } finally {
     await closeHudApp(app, {
       removeProfile: false,
@@ -180,12 +180,7 @@ test("restores full size after compact relaunch cycle", async () => {
     });
   }
 
-  await expect
-    .poll(async () => readPersistedPrefs(stableHome))
-    .toMatchObject({
-      compactMode: true,
-      windowBounds: expect.objectContaining(FULL_DETAILS_WINDOW_SIZE),
-    });
+  expect(await readPersistedPrefs(stableHome)).toMatchObject(compactPrefs);
 
   const relaunchedApp = await launchHudApp({
     existingTempHome: stableHome,
@@ -351,11 +346,7 @@ test.describe("Fullscreen overlay policy", () => {
           alwaysOnTop: false,
           visibleOnAllWorkspaces: false,
         });
-      await expect
-        .poll(async () => readPersistedPrefs(app.tempHome))
-        .toMatchObject({
-          alwaysOnTop: false,
-        });
+      await expectPersistedPrefs(app.tempHome, { alwaysOnTop: false });
 
       await toggleButton.click();
       await expect(toggleButton).toHaveAttribute(
@@ -368,11 +359,7 @@ test.describe("Fullscreen overlay policy", () => {
           alwaysOnTop: true,
           visibleOnAllWorkspaces: true,
         });
-      await expect
-        .poll(async () => readPersistedPrefs(app.tempHome))
-        .toMatchObject({
-          alwaysOnTop: true,
-        });
+      await expectPersistedPrefs(app.tempHome, { alwaysOnTop: true });
     } finally {
       await closeHudApp(app);
     }

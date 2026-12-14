@@ -17,6 +17,7 @@ const MAIN_ENTRY = path.resolve(process.cwd(), "out/main/index.js");
 const PROFILE_DIR_PREFIX = "ableton-hud-playwright-home-";
 const HUD_BOOTSTRAP_WAIT_MS = 300;
 const ELECTRON_QUIT_GRACE_MS = 5000;
+const PREFERENCE_SAVE_TIMEOUT_MS = 5000;
 const SCREENSHOT_ARTIFACT_INDEX_WIDTH = 2;
 const SCREENSHOT_FRAME_SETTLE_RAF_COUNT = 2;
 const SCREENSHOT_FRAME_SETTLE_DELAY_MS = 100;
@@ -177,6 +178,21 @@ export async function closeHudApp(
       await rm(app.tempHome, { force: true, recursive: true });
     }
   }
+}
+
+/**
+ * Retry the read and the assertion together. A resize can trigger a second
+ * save while the test reads the file, leaving a partial JSON document.
+ * @param temporaryHome - Profile directory for the running app.
+ * @param expected - Fields the app must persist.
+ */
+export async function expectPersistedPrefs(
+  temporaryHome: string,
+  expected: Partial<Record<keyof PersistedPrefs, unknown>>,
+): Promise<void> {
+  await expect(async () => {
+    expect(await readPersistedPrefs(temporaryHome)).toMatchObject(expected);
+  }).toPass({ timeout: PREFERENCE_SAVE_TIMEOUT_MS });
 }
 
 /**
