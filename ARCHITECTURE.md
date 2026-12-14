@@ -1,79 +1,37 @@
-# AOSC Architecture
+# Ableton HUD architecture
 
-## System Outline
+## From Live to the counter
 
-Ableton HUD is a small Electron application with four core layers:
+1. The `LiveAPI.amxd` device exposes a WebSocket endpoint. The
+   [bridge](src/main/ableton-live-bridge/index.ts) connects the client,
+   [guarded reads](src/main/ableton-live-bridge/live-access.ts) and
+   [payload normalizers](src/main/ableton-live-bridge/normalizers.ts).
+   The default endpoint is `ws://127.0.0.1:9001/ableton-live`.
+2. [BridgeSession](src/main/ableton-live-bridge/session.ts) subscribes to song,
+   track, scene and clip changes. It uses the [counter](src/main/counter/index.ts)
+   to convert beat positions and time signatures into display values.
+   Track lock defers selection changes until unlock. A disconnect invalidates
+   pending reads, clears subscriptions and resets the display before reconnecting.
+3. [Electron main](src/main/app/index.ts) adds window state and validates the
+   result against the [shared schema](src/shared/ipc/index.ts). It
+   [compares snapshots](src/main/app/hud-state-equality.ts) to avoid sending
+   duplicate updates.
+4. [Preload](src/preload/hud-api/index.ts) exposes `window.hudApi` through
+   `contextBridge`. The [renderer hook](src/renderer/src/app/hud/use-hud-app-state.ts)
+   reads the initial snapshot and listens for updates. The
+   [HUD surface](src/renderer/src/app/hud/surface.tsx) draws the counter,
+   metadata, transport badge and controls.
 
-- `src/main/`: owns window lifecycle, preferences, IPC registration, and the
-  Ableton bridge.
-- `src/preload/`: exposes the typed `window.hudApi` bridge to the renderer.
-- `src/shared/`: defines cross-process schemas and TypeScript contracts.
-- `src/renderer/src/`: renders the HUD UI and browser-testable presentation
-  logic.
+## From a control back to main
 
-Deterministic end-to-end coverage lives in `e2e/`, where Playwright launches
-the compiled Electron app against `e2e/fake-ableton-live/server.ts` rather than
-any local Ableton instance.
+Mode, track lock, floating and compact controls call the preload API. Main
+validates the requests, updates the bridge or window, and saves
+[preferences](src/main/preferences/index.ts) in `hud-preferences.json`
+under Electron's user data directory. The renderer measures the compact panel
+and sends its dimensions to main. While the resize is pending, incoming
+playback snapshots can still carry the previous layout. The renderer keeps
+the requested layout until main confirms it. Main preserves the expanded
+window bounds to restore them when the user leaves compact mode.
 
-## Source Of Truth By Concern
-
-- IPC contracts: `src/shared/ipc/index.ts`
-- Shared runtime data shapes: `src/shared/types/index.ts`
-- Electron startup entry: `src/main/index.ts`
-- Electron startup and window behavior: `src/main/app/index.ts`
-- Ableton transport and clip-state ingestion:
-  `src/main/ableton-live-bridge/index.ts` plus
-  `src/main/ableton-live-bridge/session.ts`
-- Renderer composition and control behavior: `src/renderer/src/app/hud/index.tsx`
-- Human-facing product behavior: `docs/product-specs/hud-behavior.md`
-- Validation routing and evidence expectations: `docs/QUALITY.md`
-
-## Key Invariants
-
-- Every IPC contract change starts in `src/shared/ipc/index.ts`, then flows
-  through
-  main, preload, renderer, and tests.
-- Main-process handlers must remove existing handlers before re-registering.
-- The browser and Electron test harnesses stay deterministic. Do not replace the
-  fake websocket transport with a live Ableton dependency in automated tests.
-- Vitest unit coverage runs with shuffled file and in-file test order; use
-  `VITEST_SEQUENCE_SEED` when you need to reproduce a specific order locally.
-- The lint contract is intentionally strict: class declarations and
-  expressions, function declarations and expressions, method definitions,
-  arrow functions, TypeScript interfaces and their members/signatures, and
-  TypeScript type declarations all require authored JSDoc.
-- The same lint contract bans `Reflect`; prefer explicit property access,
-  direct assignment, or typed adapters at module seams.
-- User-visible behavior changes should update the product spec in the same PR.
-
-## Change Recipes
-
-### Renderer-only UI work
-
-- Edit files under `src/renderer/src/`
-- Update browser tests first when practical
-- Run `pre-commit run --all-files`
-- Use `pnpm test` locally when you want faster behavioral feedback than CI.
-
-### IPC or bridge-contract work
-
-- Start in `src/shared/`
-- Update `src/main/` and `src/preload/`
-- Add or adjust node/browser tests as needed
-- Run `pre-commit run --all-files`
-- Expect dedicated `test` and `e2e` CI jobs to cover the heavyweight checks.
-
-### Ableton runtime or Electron window behavior
-
-- Expect edits in `src/main/` and possibly `e2e/`
-- Keep fallback behavior safe when the transport is disconnected
-- Run `pre-commit run --all-files`
-- Use `pnpm run test:e2e` locally only when you need immediate end-to-end
-  feedback before CI.
-
-### Release or packaging work
-
-- Expect edits in build/package scripts or Electron packaging config
-- Run `pre-commit run --all-files`
-- Then run the explicit release commands you actually need, such as
-  `pnpm run dist:mac`.
+See [HUD behavior](docs/product-specs/hud-behavior.md) for the expected states
+and [quality checks](docs/QUALITY.md) for the test setup.

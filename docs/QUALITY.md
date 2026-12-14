@@ -1,141 +1,69 @@
-# Quality Gates
+# Quality checks
 
-Use this file as the source of truth for validation routing and reporting.
+Install [Node and pnpm](../README.md#develop-locally) and `pre-commit`.
+Run these commands from the repository root to install dependencies and Chromium.
 
-## Gate Selection
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+```
 
-### Shared rule
+## Local checks
 
-- The pre-commit gate must pass for these changes.
-- If you are committing immediately, a successful `git commit` hook run counts.
-- Otherwise run `pre-commit run --all-files`.
+| Change                                            | What to run                                                       | What it verifies                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Any change                                        | `pre-commit run --all-files`                                      | Formatting, lint, types, required documentation references and the full coverage suite |
+| Renderer, preload, Live bridge or window behavior | `pnpm run test:e2e`                                               | The built Electron app against the fake WebSocket server                               |
+| Packaging                                         | `pnpm run dist:mac` or `pnpm run dist:win` on the target platform | Universal macOS app or Windows x64 NSIS installer                                      |
 
-### Docs or harness changes
+If the installed commit hook passed, the pre-commit check is complete.
+[Pre-commit](../.pre-commit-config.yaml) runs Prettier and ESLint with fixes.
+Review the diff and rerun if they change files. For faster feedback, use
+`pnpm run lint` for zero-warning lint, `pnpm run typecheck` for TypeScript,
+or `node scripts/validate-harness-docs.mjs` for required documents and references.
+The native TypeScript 7 compiler provides `tsc`. ESLint uses the TypeScript 6
+API under the `typescript` package name.
 
-- CI lint runs the same command with `SKIP=test-suite` because `pnpm test`
-  already has a dedicated CI job.
+### Unit and browser tests
 
-### Electron runtime, preload, renderer bridge, or e2e harness changes
+`pnpm test` runs [Vitest](../vitest.config.ts) in Node and Chromium with 100%
+per-file coverage. Name test files `*.node.test.ts` or `*.browser.test.ts`. Use
+`.tsx` for JSX. Keep `// arrange`, `// act` and `// assert` in that order.
+For browser tests, use `render` from `vitest-browser-react` and locator assertions.
 
-- Run `pnpm test` or `pnpm run test:e2e` locally when you need faster feedback
-  than waiting for CI.
-- `pnpm test` shuffles file order and intra-file test order; rerun with
-  `VITEST_SEQUENCE_SEED=<seed> pnpm test` to reproduce an order-dependent
-  failure from a prior run.
+Vitest shuffles files and tests. To reproduce an ordering failure, set
+`VITEST_SEQUENCE_SEED` to the printed seed and rerun `pnpm test`.
 
-### Release-surface changes
+### Electron tests
 
-- Then run the explicit release validation you need, such as `pnpm run dist:mac`.
+`pnpm run test:e2e` builds the app and installs Electron before the first test.
+The [harness](../e2e/hud/harness.ts) launches `out/main/index.js` with a
+temporary profile and the [fake Live server](../e2e/fake-ableton-live/server.ts).
+Keep [Playwright](../playwright.electron.config.ts) serial with one worker and
+traces retained on failure. A passing run verifies the simulated transport.
+Only a session with the [Max device](../README.md#2-install-the-ableton-bridge)
+can verify the connection to Live itself.
 
-### Pre-commit breakdown
+## CI and evidence
 
-- `pre-commit run --all-files`
-  - `node ./scripts/validate-harness-docs.mjs`
-  - `pnpm exec prettier --write --ignore-unknown`
-  - `pnpm run lint:fix`
-  - `pnpm run typecheck`
-- `pnpm test`
-  - runs Vitest with shuffled file and test order
-  - replay a specific order with `VITEST_SEQUENCE_SEED=<seed> pnpm test`
+[CI](../.github/workflows/ci.yml) uses [shared setup](../.github/actions/setup-ci/action.yml)
+and runs lint, tests, Electron tests and packaging on macOS and Windows for
+pull requests, pushes to `main` and `v*` tags. CI lint sets `SKIP=test-suite`
+because the separate test job runs coverage. The reusable
+[debug action](../.github/actions/debug-tmate/action.yml) is available for
+manual dispatches and defaults to actor-only access.
 
-`pnpm run typecheck` uses the native TypeScript 7 compiler (`tsc` from the `typescript7` alias).
-The `typescript` dependency aliases `@typescript/typescript6` so ESLint and
-other tools retain the TypeScript 6 compiler API, following TypeScript's
-[documented compatibility setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
-
-### Manual lint commands
-
-- `pnpm run lint`
-  - zero-warning strict lint gate for local verification and CI parity
-  - includes authored JSDoc coverage for class declarations and expressions,
-    function declarations and expressions, method definitions, arrow
-    functions, TypeScript interfaces and their members/signatures, and
-    TypeScript type declarations
-  - rejects `Reflect`; use explicit property access, direct assignment, or a
-    typed adapter instead
-- `pnpm run lint:fix`
-  - autofix-first entry point used by pre-commit before typecheck and tests
-  - start here, then fix any remaining authored-doc failures by hand
-- `pnpm test`
-  - coverage gate with randomized order and a logged shuffle seed
-
-### CI jobs
-
-- `ci.yml`
-  - runs on pull requests, `main`, and `v*` tags
-  - uses the shared [setup-ci](/Users/rob/Developer/aosc/.github/actions/setup-ci/action.yml)
-    composite action for repeated dependency bootstrap
-- `Lint`
-  - runs `pre-commit run --all-files` with `SKIP=test-suite`
-  - runs on `windows-latest` and `macos-latest`
-- `Test`
-  - runs `pnpm test` on `windows-latest` and `macos-latest`
-- `E2E`
-  - runs `pnpm run test:e2e` on `windows-latest` and `macos-latest`
-  - installs the Electron binary before Playwright starts its per-test timeout
-  - captures HUD screenshots on CI and uploads `test-results/playwright`
-    as a workflow artifact on every run
-  - on Windows CI, uses a native screen-region capture helper and forces the
-    app into dark appearance so smoke artifacts can include dark HUD window
-    chrome
-  - on macOS CI, grants Screen Recording to the screenshot tools before the
-    Playwright run and forces the app into dark appearance so smoke artifacts
-    can include dark native window chrome
-  - those artifacts include stable smoke renders for the known HUD states:
-    playing, stopped, disconnected, remaining, and compact
-  - uploads Windows/macOS Playwright blob reports on successful runs
-  - keeps Windows/macOS runs visibly disambiguated in the merged report
-- `Runner SSH Debugging`
-  - reusable detached SSH debug step lives at
-    [.github/actions/debug-tmate/action.yml](/Users/rob/Developer/aosc/.github/actions/debug-tmate/action.yml)
-  - insert it into any job only when needed, for example:
-    ```yaml
-    - name: Debug runner with tmate
-      if: ${{ github.event_name == 'workflow_dispatch' }}
-      uses: ./.github/actions/debug-tmate
-      timeout-minutes: 30
-    ```
-  - the action defaults to detached mode and actor-limited access; callers can
-    override those via `with:`
-- `Build`
-  - runs release validation builds on `windows-latest` and `macos-latest`
-  - runs on pull requests, `main`, and `v*` tags
-  - on `v*` tags, stages the macOS release zip and Windows installer, plus
-    checksums, as same-run workflow artifacts
-  - tagged release archives are assembled by
-    [package-release-macos.sh](/Users/rob/Developer/aosc/scripts/package-release-macos.sh)
-    and
-    [package-release-windows.ps1](/Users/rob/Developer/aosc/scripts/package-release-windows.ps1)
-- `Build Playwright Report`
-  - runs only on successful `push` to `main`
-  - stages downloaded blob archives with
-    [stage-playwright-blob-reports.sh](/Users/rob/Developer/aosc/scripts/stage-playwright-blob-reports.sh)
-  - merges the Windows/macOS Playwright blob reports into one HTML report
-- `Deploy GitHub Pages`
-  - runs only on successful `push` to `main`
-  - publishes the merged Playwright report to the repo GitHub Pages site
-- `Release`
-  - runs only on `v*` tags
-  - waits for successful `Lint`, `Test`, `E2E`, and `Build` jobs
-  - downloads the staged macOS and Windows release artifacts from `Build`
-  - creates the immutable GitHub Release from those same-run artifacts
-
-## Evidence Expectations
-
-- Report exact commands run.
-- State what passed, what failed, and what was intentionally not run.
-- For visible UI changes, include screenshot or GIF evidence.
-- For Electron end-to-end coverage, keep the fake Ableton websocket server as
-  the transport source.
-- When CI E2E coverage is relevant, check the uploaded screenshot and
-  Playwright report artifacts for visual confirmation of the Windows/macOS
-  runs, including the stable smoke renders for the known HUD states.
-
-## Harness Docs
-
-- The agent-facing contract spans `AGENTS.md`, `README.md`, `ARCHITECTURE.md`,
-  `docs/QUALITY.md`, and `docs/product-specs/*`.
-- When this contract changes, update the relevant docs in the same patch and
-  make sure the pre-commit gate passes. If you are committing immediately, a
-  successful `git commit` hook run counts; otherwise run
-  `pre-commit run --all-files` manually.
+- **UI changes** — Inspect the affected states on both platforms in
+  `playwright-artifacts-macos` and `playwright-artifacts-windows`. The smoke
+  suite captures playing, stopped, disconnected, remaining and compact.
+  Check the job log for capture fallbacks. A renderer screenshot shows HUD
+  content but omits the native window frame. Attach a screenshot or recording
+  to the PR.
+- **Published report** — Successful E2E jobs upload `playwright-blob-report-*`.
+  On `main`, CI [stages](../scripts/stage-playwright-blob-reports.sh) and
+  merges both platforms' reports for [GitHub Pages](https://robhanlon22.github.io/ableton-hud/).
+  To refresh the README, use the [screenshot skill](../.agents/skills/refresh-readme-screenshots/SKILL.md).
+- **Releases** — Only `v*` tags stage the [macOS zip](../scripts/package-release-macos.sh)
+  and [Windows installer](../scripts/package-release-windows.ps1) with checksums.
+  After the checks pass on both platforms, the release job publishes the same run's
+  `release-assets-macos` and `release-assets-windows` as an immutable release.

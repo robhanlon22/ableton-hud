@@ -117,7 +117,7 @@ A small desktop HUD for Ableton Live that shows the current clip position in
 
 - [What it does](#what-it-does)
 - [Quick start](#quick-start)
-- [Install the Ableton bridge](#install-the-ableton-bridge)
+- [Install the Ableton bridge](#2-install-the-ableton-bridge)
 - [Controls](#controls)
 - [Troubleshooting](#troubleshooting)
 - [Develop locally](#develop-locally)

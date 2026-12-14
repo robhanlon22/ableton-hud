@@ -1,9 +1,6 @@
-# Product Specs
+# Product specs
 
-Use this directory for user-visible behavior that agents and reviewers should
-treat as the product contract.
-
-- `hud-behavior.md`: current HUD scope, control behavior, degraded states, and
-  acceptance language.
-
-When product behavior changes, update the relevant spec in the same PR.
+[HUD behavior](hud-behavior.md) covers transport states, controls, persistence
+and what users see when Live disconnects. Update it alongside changes to
+those behaviors. Keep setup in the [README](../../README.md) and implementation
+details in [Architecture](../../ARCHITECTURE.md).
