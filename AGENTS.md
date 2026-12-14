@@ -1,92 +1,36 @@
-# AOSC Agent Operating Contract
+# Ableton HUD
 
-## Start Here
+The HUD displays clip timing and metadata. It reads from Live through a Max
+for Live device. Controls change HUD state only.
 
-- [`README.md`](README.md): product overview, beginner setup, developer quick start, release/CI summary
-- [`ARCHITECTURE.md`](ARCHITECTURE.md): runtime map, data flow, test harness surfaces
-- [`docs/product-specs/README.md`](docs/product-specs/README.md): user-visible product contract
-- [`docs/QUALITY.md`](docs/QUALITY.md): validation matrix, evidence requirements, mechanical gates
+- [README](README.md) covers setup, including the required `LiveAPI.amxd`.
+- [Architecture](ARCHITECTURE.md) traces a Live event to the renderer.
+- [Product specs](docs/product-specs/README.md) describe expected behavior.
+- [Quality checks](docs/QUALITY.md) list commands and CI artifacts.
 
-## Purpose
+## When changing the bridge or IPC
 
-- Execute repository tasks autonomously, safely, and verifiably.
-- Prefer deterministic workflows and CI-parity checks over ad hoc local behavior.
-- Keep repository guidance explicit, local, and enforceable.
+- Preserve the injectable Live client, normalizers and preload API. A disconnect
+  must clear stale clip data. Ignore late replies from a prior connection.
+- Define channels and schemas in [shared IPC](src/shared/ipc/index.ts).
+  Reuse the channel constants in main and preload. Validate incoming
+  requests on both sides and validate HUD state before sending it.
+  Call `ipcMain.removeHandler(channel)` before registering a handler again.
+- When adding a `HudState` field, update its default, schema and
+  [equality check](src/main/app/hud-state-equality.ts). An omitted comparison
+  can silently suppress an update when only that field changes.
 
-## Repo Map
+## Validation
 
-- `src/main/`: Electron main process, window lifecycle, prefs, IPC registration, Ableton bridge boot
-- `src/preload/`: `contextBridge` API surface exposed as `window.hudApi`
-- `src/renderer/src/`: React HUD UI and browser tests
-- `src/shared/`: shared IPC schemas, runtime types, cross-process contracts
-- `e2e/`: Playwright Electron tests plus fake Ableton Live websocket server
-- `.agents/skills/`: repo-local Codex skills for repeatable maintenance tasks
-- `docs/`: quality gates, product specs, screenshots, and harness documentation
+Keep TypeScript strict and avoid `Reflect`. Write JSDoc for classes, methods,
+functions (including arrows), type aliases and interfaces. Include interface
+members and signatures.
 
-## Non-Negotiables
+Add regression tests in the affected runtime. Use the fake Live server and
+isolated profiles for Electron tests. Preserve 100% per-file coverage without
+ignore directives.
 
-- Keep TypeScript strict and preserve explicit types where contracts are non-obvious.
-- Keep the strict JSDoc gate intact:
-  - document class declarations and expressions
-  - document function declarations and expressions
-  - document method definitions
-  - document arrow functions
-  - document TypeScript interfaces and their members/signatures
-  - document TypeScript type declarations
-- Do not use `Reflect`; prefer explicit property access, direct assignment, or
-  a typed adapter.
-- Keep IPC schema-first:
-  - channels and schemas live in `src/shared/ipc/index.ts`
-  - validate inbound IPC payloads in main/preload
-  - validate outbound HUD state before send
-- For main-process IPC registration, call `ipcMain.removeHandler(channel)` before re-registering.
-- Preserve dependency-injection seams in the Ableton bridge and preload surfaces.
-- Do not duplicate protocol/channel constants outside shared contract files.
-
-## Testing Rules
-
-- Use runtime-specific Vitest names only:
-  - `*.browser.test.ts` / `*.browser.test.tsx`
-  - `*.node.test.ts` / `*.node.test.tsx`
-- Keep every test body in `// arrange`, `// act`, `// assert` order.
-- `pnpm test` retains 100% coverage with per-file thresholds; do not bypass this with coverage ignores.
-- Browser tests should prefer `render` from `vitest-browser-react` and locator-driven assertions.
-- E2E must stay deterministic:
-  - use `e2e/fake-ableton-live/server.ts`
-  - launch `out/main/index.js`
-  - isolate user/profile directories
-  - keep `workers: 1`, `fullyParallel: false`, `trace: retain-on-failure`
-
-## Validation And Reporting
-
-- Run the smallest useful checks first, then escalate to broader gates based on touched surface.
-- Use [`docs/QUALITY.md`](docs/QUALITY.md) as the source of truth for command selection.
-- Report exact commands run, what passed, and what was intentionally not run.
-- For visible UI changes, include screenshot or GIF evidence in the PR/report.
-
-## README Guidance
-
-- Keep `README.md` beginner-friendly and task-oriented.
-- Start with what the app does, what the user needs, and how to get connected quickly.
-- Spell out the upstream Ableton bridge requirement clearly:
-  - the HUD depends on `ableton-live`
-  - `LiveAPI.amxd` lives at `external/LiveAPI.amxd` in the upstream repo
-  - if this repo has been installed locally, the same file exists at
-    `node_modules/ableton-live/external/LiveAPI.amxd`
-- Keep release-user setup, Ableton bridge setup, troubleshooting, and core developer commands in the README.
-- Push detailed CI matrices, lint policy, and validation routing into `docs/QUALITY.md` instead of dumping them into the README.
-- When README screenshots are updated, make sure the layout reads cleanly on GitHub instead of stacking mismatched images awkwardly.
-- Keep README workflow and release notes aligned with the real `ci.yml` job graph and current artifact names.
-
-## Harness Docs
-
-- Treat these files as part of the product surface:
-  - `AGENTS.md`
-  - `README.md`
-  - `ARCHITECTURE.md`
-- `docs/QUALITY.md`
-- `docs/product-specs/*`
-- When workflow, scripts, architecture, or test contracts change, update the affected docs in the same patch.
-- The pre-commit gate must pass after doc/process changes. If you are
-  committing immediately, a successful `git commit` hook run counts;
-  otherwise run `pre-commit run --all-files` manually.
+Update the relevant docs when behavior, scripts or CI change. Run
+`pre-commit run --all-files` or verify the installed commit hook passed.
+Report the commands and results, including any checks you could not run.
+For visible changes, include a screenshot or recording of the affected state.
