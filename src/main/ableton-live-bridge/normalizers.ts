@@ -131,16 +131,7 @@ export function toStringValue(value: unknown): string {
  * @returns The constructed Live client.
  */
 function createDefaultLiveClient(options: LiveFactoryOptions): LiveClient {
-  return createLiveClient(options.host, options.port);
-}
-
-/**
- * Creates a typed Ableton Live client wrapper.
- * @param host - Connection host for the Live websocket bridge.
- * @param port - Connection port for the Live websocket bridge.
- * @returns The constructed Live client.
- */
-function createLiveClient(host: string, port: number): LiveClient {
+  const { host, port } = options;
   const liveClient = new AbletonLive({ host, port });
   if (hasSongSurfaces(liveClient)) {
     return liveClient;

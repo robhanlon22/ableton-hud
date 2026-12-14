@@ -42,15 +42,7 @@ export interface HudApi {
  * Exposes the preload HUD API on the renderer global.
  */
 export function exposeHudApi(): void {
-  contextBridge.exposeInMainWorld("hudApi", createIpcHudApi());
-}
-
-/**
- * Creates the normal IPC-backed preload API.
- * @returns IPC-backed HUD API implementation.
- */
-function createIpcHudApi(): HudApi {
-  return {
+  const api: HudApi = {
     /**
      * Fetches the renderer's initial HUD state snapshot.
      * @returns The validated initial HUD state from the main process.
@@ -124,4 +116,5 @@ function createIpcHudApi(): HudApi {
       await ipcRenderer.invoke(HUD_CHANNELS.toggleTrackLock);
     },
   };
+  contextBridge.exposeInMainWorld("hudApi", api);
 }

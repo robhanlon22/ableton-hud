@@ -1,83 +1,36 @@
-# HUD Behavior
+# HUD behavior
 
-## Product Scope
+The HUD reads clip timing from Live. Its controls affect the display and
+window only. Automated tests use a fake Live server.
 
-Ableton HUD is a desktop companion for Ableton Live. It presents clip timing in
-a compact Electron window that can remain visible while Live is in use.
+## Display
 
-Primary user outcomes:
+The monospaced counter shows `Bar:Beat:16th`. Full view includes the
+transport status and the clip, track and scene names. Use their Live colors
+when available, neutral styling otherwise, and a dash for each missing name.
 
-- See clip timing as `Bar:Beat:16th`
-- Switch between elapsed and remaining views
-- Recognize transport state at a glance
-- Keep the window floating or compact when needed
+| State        | Expected display                                                                                               |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| Playing      | The counter advances or counts down. The playback indicator shows **Playing**.                                 |
+| Stopped      | The **Stopped** indicator appears. The counter holds its position until playback resumes.                      |
+| Disconnected | Show **Disconnected** in full view. Reset the counter to `0:0:0` and clear the previous clip, track and scene. |
 
-## Launch And Runtime States
+In full view, the counter changes color during the last bar of the clip or
+loop. Keep the numbers readable during beat flashes. Dim the counter when
+disconnected. If transport data is missing, keep the window and controls
+visible.
 
-### Connected and playing
+## Controls and persistence
 
-- The counter advances continuously.
-- Clip, track, and scene metadata populate when available.
-- The transport badge indicates playback.
+- **Elapsed / Remaining** changes the label and counter direction.
+- **Pin** keeps the HUD above other windows by default. After a toggle,
+  the icon reflects the window's actual always-on-top setting.
+- **Track lock** keeps the current track selected in the HUD until unlocked.
+  The padlock shows whether the HUD follows the selection in Live.
+- **Compact view** hides the metadata and footer and resizes the window to
+  the counter. Playback updates during a resize must preserve the requested
+  layout. **Show full HUD** restores the expanded size and position.
 
-### Connected but stopped
-
-- The HUD stays visible and readable.
-- The transport badge indicates a stopped state.
-- Counter text remains stable until playback resumes.
-
-### Disconnected or missing transport data
-
-- The window still renders a complete interface.
-- Full view makes the disconnected state explicit with a visible status badge.
-- Missing metadata renders minimal dash placeholders instead of blank pills.
-- Disconnect clears transport and metadata back to a neutral, readable
-  presentation instead of leaving stale or dead-looking state behind.
-
-## Controls
-
-### Mode toggle
-
-- Full view exposes an `Elapsed` / `Remaining` toggle.
-- Switching modes updates both the visible label and the counter direction.
-
-### Floating toggle
-
-- Full view exposes `FLOAT` / `NORMAL` window behavior.
-- Fresh preferences default to floating mode on.
-- The toggle reflects the current always-on-top state after the action
-  completes.
-
-### Track lock toggle
-
-- Full view exposes `UNLOCKED` / `LOCKED` behavior.
-- The lock state remains visible after toggling so the user can tell whether the
-  track selection is pinned.
-
-### Compact toggle
-
-- Full view can collapse to a counter-only compact view.
-- Compact view hides the metadata header and footer controls.
-- Compact mode resizes the window to fit the counter panel. Playback updates
-  during resizing must preserve the layout the user just selected.
-- Expanding restores the full layout.
-
-## Visual Expectations
-
-- The large mono counter is the visual focal point.
-- Metadata pills use Live colors when available and neutral styling when not.
-- Urgent transport states use stronger warning and flash styling without making
-  the counter unreadable.
-- Disconnected or degraded states use muted counter styling and should still
-  look intentional, not like a broken loading screen.
-
-## Persistence
-
-- Window size and position persist between launches.
-- Mode, compact mode, topmost state, and track lock preference persist between
-  launches.
-
-## Non-Goals
-
-- The app does not edit Ableton state.
-- Automated tests do not depend on a live local Ableton instance.
+On relaunch, restore the timing mode, track lock, always-on-top setting,
+compact view and window bounds. Closing in compact view must preserve the
+expanded window bounds for the next time the user shows the full HUD.

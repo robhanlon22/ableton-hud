@@ -6,11 +6,10 @@ import {
   createLiveScene,
   createLiveTrack,
   rejected,
-  resetBridgeTestEnvironment,
   resolved,
 } from "@main/ableton-live-bridge/__tests__/test-support";
 import { LiveBridgeAccess } from "@main/ableton-live-bridge/live-access";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const CLIP_SLOT_INDEX = 4;
 const MATCHED_TRACK_ID = 42;
@@ -23,12 +22,9 @@ const FALLBACK_TRACK_ID = 99;
 const DIRECT_PATH_INDEX = 3;
 const DIRECT_PATH = "live_set tracks 3";
 const INVALID_PATH = "devices 2";
+const MISSING_TRACK_ID = 19;
 const CLIP_COLOR = 255;
 const SONG_SCENE_INDEX = 2;
-
-beforeEach(() => {
-  resetBridgeTestEnvironment();
-});
 
 /**
  * Bundles invalid Live surfaces for access-guard assertions.
@@ -47,7 +43,7 @@ interface InvalidAccessOptions {
 }
 
 /**
- * Resolves the invalid-access probe results used by the rejection-path test.
+ * Exercises every read and observer with malformed or rejected results.
  * @param options - The access runtime and invalid Live surface fixtures.
  * @returns The normalized results for all guarded access calls.
  */
@@ -98,11 +94,12 @@ it("returns typed Live surfaces and values from valid accessors", async () => {
     get: vi.fn(() => resolved("Track A")),
     observe: vi.fn(() => resolved(cleanup)),
   });
+  const secondTrack = createLiveTrack();
   const song = {
     child: vi.fn((child: "scenes" | "tracks") => {
       return resolved(child === "tracks" ? track : scene);
     }),
-    children: vi.fn(() => resolved([track, { bad: true }])),
+    children: vi.fn(() => resolved([track, { bad: true }, secondTrack])),
     get: vi.fn(() => resolved("true")),
     observe: vi.fn(() => resolved(cleanup)),
   };
@@ -122,6 +119,8 @@ it("returns typed Live surfaces and values from valid accessors", async () => {
   const resolvedClip = await access.safeClipSlotClip(clipSlot);
   const resolvedScene = await access.safeSongSceneChild(SONG_SCENE_INDEX);
   const resolvedTracks = await access.safeSongTracks();
+  song.children.mockResolvedValueOnce([track]);
+  const singleTrack = await access.safeSongTracks();
   const trackValue = await access.safeTrackGet(track, "name");
   const clipValue = await access.safeClipGet(clip, "color");
   const sceneValue = await access.safeSceneGet(scene, "name");
@@ -141,7 +140,8 @@ it("returns typed Live surfaces and values from valid accessors", async () => {
   expect(resolvedClipSlot).toBe(clipSlot);
   expect(resolvedClip).toBe(clip);
   expect(resolvedScene).toBe(scene);
-  expect(resolvedTracks).toEqual([track]);
+  expect(resolvedTracks).toEqual([track, secondTrack]);
+  expect(singleTrack).toEqual([track]);
   expect(trackValue).toBe("Track A");
   expect(clipValue).toBe(CLIP_COLOR);
   expect(sceneValue).toBe("Scene A");
@@ -154,7 +154,7 @@ it("returns typed Live surfaces and values from valid accessors", async () => {
   expect(trackCleanup).toBe(cleanup);
 });
 
-it("normalizes invalid payloads to undefined or empty collections", async () => {
+it("rejects invalid Live objects and cleanup callbacks but preserves property values", async () => {
   // arrange
   const invalidTrack = createLiveTrack({
     child: vi.fn(() => resolved({ bad: true })),
@@ -174,7 +174,9 @@ it("normalizes invalid payloads to undefined or empty collections", async () => 
     get: vi.fn(() => resolved("invalid")),
   });
   const song = {
-    child: vi.fn(() => resolved({ bad: true })),
+    child: vi.fn((child: "scenes" | "tracks") =>
+      resolved(child === "tracks" ? { bad: true } : { get: vi.fn() }),
+    ),
     children: vi.fn(() => resolved("not-an-array")),
     get: vi.fn(() => resolved("true")),
     observe: vi.fn(() => resolved("noop")),
@@ -190,24 +192,7 @@ it("normalizes invalid payloads to undefined or empty collections", async () => 
   );
 
   // act
-  const {
-    clipCleanup,
-    clipSlotValue,
-    clipValue,
-    clipValueFromSlot,
-    missingScene,
-    missingTrack,
-    sceneCleanup,
-    sceneValue,
-    songCleanup,
-    songValue,
-    songViewCleanup,
-    songViewValue,
-    trackChild,
-    trackCleanup,
-    trackList,
-    trackValue,
-  } = await resolveInvalidAccessResults({
+  const results = await resolveInvalidAccessResults({
     access,
     invalidClip,
     invalidClipSlot,
@@ -216,25 +201,27 @@ it("normalizes invalid payloads to undefined or empty collections", async () => 
   });
 
   // assert
-  expect(missingTrack).toBeUndefined();
-  expect(missingScene).toBeUndefined();
-  expect(trackList).toEqual([]);
-  expect(clipCleanup).toBeUndefined();
-  expect(clipValueFromSlot).toBeUndefined();
-  expect(sceneCleanup).toBeUndefined();
-  expect(songCleanup).toBeUndefined();
-  expect(songViewCleanup).toBeUndefined();
-  expect(trackChild).toBeUndefined();
-  expect(trackCleanup).toBeUndefined();
-  expect(clipValue).toBe("invalid");
-  expect(clipSlotValue).toBe("invalid");
-  expect(sceneValue).toBe("Scene B");
-  expect(songValue).toBe("true");
-  expect(songViewValue).toEqual({ bad: true });
-  expect(trackValue).toBe("Track B");
+  expect(results).toStrictEqual({
+    clipCleanup: undefined,
+    clipSlotValue: "invalid",
+    clipValue: "invalid",
+    clipValueFromSlot: undefined,
+    missingScene: undefined,
+    missingTrack: undefined,
+    sceneCleanup: undefined,
+    sceneValue: "Scene B",
+    songCleanup: undefined,
+    songValue: "true",
+    songViewCleanup: undefined,
+    songViewValue: { bad: true },
+    trackChild: undefined,
+    trackCleanup: undefined,
+    trackList: [],
+    trackValue: "Track B",
+  });
 });
 
-it("normalizes rejected accessors to undefined", async () => {
+it("returns undefined or an empty track list when Live calls fail", async () => {
   // arrange
   const rejectedTrack = createLiveTrack({
     child: vi.fn(() => rejected(new Error("track-child"))),
@@ -270,24 +257,7 @@ it("normalizes rejected accessors to undefined", async () => {
   );
 
   // act
-  const {
-    clipCleanup,
-    clipSlotValue,
-    clipValue,
-    clipValueFromSlot,
-    missingScene,
-    missingTrack,
-    sceneCleanup,
-    sceneValue,
-    songCleanup,
-    songValue,
-    songViewCleanup,
-    songViewValue,
-    trackChild,
-    trackCleanup,
-    trackList,
-    trackValue,
-  } = await resolveInvalidAccessResults({
+  const results = await resolveInvalidAccessResults({
     access,
     invalidClip: rejectedClip,
     invalidClipSlot: rejectedClipSlot,
@@ -296,22 +266,24 @@ it("normalizes rejected accessors to undefined", async () => {
   });
 
   // assert
-  expect(missingTrack).toBeUndefined();
-  expect(missingScene).toBeUndefined();
-  expect(trackList).toEqual([]);
-  expect(clipValue).toBeUndefined();
-  expect(clipCleanup).toBeUndefined();
-  expect(clipSlotValue).toBeUndefined();
-  expect(clipValueFromSlot).toBeUndefined();
-  expect(sceneValue).toBeUndefined();
-  expect(sceneCleanup).toBeUndefined();
-  expect(songValue).toBeUndefined();
-  expect(songCleanup).toBeUndefined();
-  expect(songViewValue).toBeUndefined();
-  expect(songViewCleanup).toBeUndefined();
-  expect(trackChild).toBeUndefined();
-  expect(trackValue).toBeUndefined();
-  expect(trackCleanup).toBeUndefined();
+  expect(results).toStrictEqual({
+    clipCleanup: undefined,
+    clipSlotValue: undefined,
+    clipValue: undefined,
+    clipValueFromSlot: undefined,
+    missingScene: undefined,
+    missingTrack: undefined,
+    sceneCleanup: undefined,
+    sceneValue: undefined,
+    songCleanup: undefined,
+    songValue: undefined,
+    songViewCleanup: undefined,
+    songViewValue: undefined,
+    trackChild: undefined,
+    trackCleanup: undefined,
+    trackList: [],
+    trackValue: undefined,
+  });
 });
 
 it("resolves direct ids, raw ids, parsed paths, and fallbacks", async () => {
@@ -350,7 +322,11 @@ it("resolves direct ids, raw ids, parsed paths, and fallbacks", async () => {
   const matchedTrackIndex = await access.resolveTrackIndex(MATCHED_TRACK_ID);
   const rawTrackIndex = await access.resolveTrackIndex(RAW_TRACK_ID);
   const unmatchedTrackIndex = await access.resolveTrackIndex(FALLBACK_TRACK_ID);
+  const missingTrackIndex = await access.resolveTrackIndex(MISSING_TRACK_ID);
   const directPathIndex = await access.resolveTrackIndex({ path: DIRECT_PATH });
+  const rawPathIndex = await access.resolveTrackIndex({
+    raw: { path: RAW_TRACK_PATH },
+  });
   const invalidPathIndex = await access.resolveTrackIndex({
     path: INVALID_PATH,
   });
@@ -359,6 +335,8 @@ it("resolves direct ids, raw ids, parsed paths, and fallbacks", async () => {
   expect(matchedTrackIndex).toBe(MATCHED_TRACK_INDEX);
   expect(rawTrackIndex).toBe(RAW_TRACK_INDEX);
   expect(unmatchedTrackIndex).toBe(FALLBACK_TRACK_ID);
+  expect(missingTrackIndex).toBe(MISSING_TRACK_ID);
   expect(directPathIndex).toBe(DIRECT_PATH_INDEX);
+  expect(rawPathIndex).toBe(RAW_TRACK_INDEX);
   expect(invalidPathIndex).toBe(-1);
 });

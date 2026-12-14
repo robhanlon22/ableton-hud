@@ -1,50 +1,27 @@
-import type { IndexMainRuntime } from "@main/app/__tests__/types";
 import type { HudState } from "@shared/types";
 
 import {
-  createBridgeModuleMock,
-  createElectronModuleMock,
-  createFsModuleMock,
-  createPrefsModuleMock,
-} from "@main/app/__tests__/module-mocks";
-import { createIndexMainRuntime } from "@main/app/__tests__/runtime";
+  createIndexMainRuntime,
+  type IndexMainRuntime,
+} from "@main/app/__tests__/runtime";
 import {
   bootIndexMainModule,
-  cleanupIndexMainTestEnvironment,
-  emitDidFinishLoad,
-  resetIndexMainTestEnvironment,
-  resolveBridgeInstance,
   resolveIpcHandler,
-  resolveWindowInstance,
-  setProcessPlatform,
 } from "@main/app/__tests__/utilities";
 import { createDefaultHudState, HUD_CHANNELS } from "@shared/ipc";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-
-const DISTINCT_RENDER_UPDATE_COUNT = 2;
-const SECOND_RENDER_UPDATE = 2;
+import { beforeEach, expect, it } from "vitest";
 
 let runtime: IndexMainRuntime;
 
-beforeEach(async () => {
+beforeEach(() => {
   runtime = createIndexMainRuntime();
-  await resetIndexMainTestEnvironment(runtime);
-  setProcessPlatform("linux");
-  vi.doMock("electron", () => createElectronModuleMock(runtime));
-  vi.doMock("@main/ableton-live-bridge", () => createBridgeModuleMock(runtime));
-  vi.doMock("@main/preferences", () => createPrefsModuleMock(runtime));
-  vi.doMock("node:fs", () => createFsModuleMock(runtime));
-});
-
-afterEach(async () => {
-  await cleanupIndexMainTestEnvironment(runtime);
 });
 
 it("forwards disconnected and reconnected bridge snapshots to the renderer", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
-  const bridgeInstance = resolveBridgeInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
+  const bridgeInstance = runtime.bridgeInstances[0];
   const getInitialStateHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.getInitialState,
@@ -62,7 +39,7 @@ it("forwards disconnected and reconnected bridge snapshots to the renderer", asy
     isPlaying: true,
     trackName: "Recovered Track",
   };
-  emitDidFinishLoad(windowInstance);
+  windowInstance.webContents.emit("did-finish-load");
   windowInstance.webContents.send.mockClear();
 
   // act
@@ -72,41 +49,18 @@ it("forwards disconnected and reconnected bridge snapshots to the renderer", asy
   bridgeInstance.emitState({ ...reconnectedState });
 
   // assert
-  expect(windowInstance.webContents.send).toHaveBeenCalledTimes(
-    DISTINCT_RENDER_UPDATE_COUNT,
-  );
-  expect(windowInstance.webContents.send).toHaveBeenNthCalledWith(
-    1,
-    HUD_CHANNELS.state,
-    expect.objectContaining({
-      connected: false,
-      counterText: "0:0:0",
-    }),
-  );
-  expect(windowInstance.webContents.send).toHaveBeenNthCalledWith(
-    SECOND_RENDER_UPDATE,
-    HUD_CHANNELS.state,
-    expect.objectContaining({
-      connected: true,
-      counterText: "4:1:1",
-      isPlaying: true,
-      trackName: "Recovered Track",
-    }),
-  );
-  expect(getInitialStateHandler({})).toEqual(
-    expect.objectContaining({
-      connected: true,
-      counterText: "4:1:1",
-      trackName: "Recovered Track",
-    }),
-  );
+  expect(windowInstance.webContents.send.mock.calls).toEqual([
+    [HUD_CHANNELS.state, disconnectedState],
+    [HUD_CHANNELS.state, reconnectedState],
+  ]);
+  expect(getInitialStateHandler({})).toEqual(reconnectedState);
 });
 
 it("sends the first valid bridge snapshot and skips later identical snapshots", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
-  const bridgeInstance = resolveBridgeInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
+  const bridgeInstance = runtime.bridgeInstances[0];
   const getInitialStateHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.getInitialState,
@@ -131,7 +85,7 @@ it("sends the first valid bridge snapshot and skips later identical snapshots", 
       sixteenth: 4,
     },
   };
-  emitDidFinishLoad(windowInstance);
+  windowInstance.webContents.emit("did-finish-load");
   windowInstance.webContents.send.mockClear();
 
   // act
@@ -140,51 +94,18 @@ it("sends the first valid bridge snapshot and skips later identical snapshots", 
   bridgeInstance.emitState(changedCounterPartsSnapshot);
 
   // assert
-  expect(windowInstance.webContents.send).toHaveBeenCalledTimes(
-    DISTINCT_RENDER_UPDATE_COUNT,
-  );
-  expect(windowInstance.webContents.send).toHaveBeenNthCalledWith(
-    1,
-    HUD_CHANNELS.state,
-    expect.objectContaining({
-      connected: true,
-      counterParts: {
-        bar: 1,
-        beat: 2,
-        sixteenth: 3,
-      },
-      counterText: "1:2:3",
-      isPlaying: true,
-      trackName: "Track A",
-    }),
-  );
-  expect(windowInstance.webContents.send).toHaveBeenNthCalledWith(
-    SECOND_RENDER_UPDATE,
-    HUD_CHANNELS.state,
-    expect.objectContaining({
-      counterParts: {
-        bar: 1,
-        beat: 2,
-        sixteenth: 4,
-      },
-    }),
-  );
-  expect(getInitialStateHandler({})).toEqual(
-    expect.objectContaining({
-      counterParts: {
-        bar: 1,
-        beat: 2,
-        sixteenth: 4,
-      },
-    }),
-  );
+  expect(windowInstance.webContents.send.mock.calls).toEqual([
+    [HUD_CHANNELS.state, snapshot],
+    [HUD_CHANNELS.state, changedCounterPartsSnapshot],
+  ]);
+  expect(getInitialStateHandler({})).toEqual(changedCounterPartsSnapshot);
 });
 
 it("stores changed bridge snapshots after the main window closes", async () => {
   // arrange
-  await bootIndexMainModule(runtime);
-  const windowInstance = resolveWindowInstance(runtime);
-  const bridgeInstance = resolveBridgeInstance(runtime);
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
+  const bridgeInstance = runtime.bridgeInstances[0];
   const getInitialStateHandler = resolveIpcHandler(
     runtime,
     HUD_CHANNELS.getInitialState,
@@ -196,7 +117,7 @@ it("stores changed bridge snapshots after the main window closes", async () => {
     isPlaying: true,
     trackName: "Background Update",
   };
-  emitDidFinishLoad(windowInstance);
+  windowInstance.webContents.emit("did-finish-load");
   windowInstance.webContents.send.mockClear();
   windowInstance.emit("closed");
 
@@ -205,12 +126,8 @@ it("stores changed bridge snapshots after the main window closes", async () => {
 
   // assert
   expect(windowInstance.webContents.send).not.toHaveBeenCalled();
-  expect(getInitialStateHandler({})).toEqual(
-    expect.objectContaining({
-      connected: true,
-      counterText: "8:8:8",
-      isPlaying: true,
-      trackName: "Background Update",
-    }),
-  );
+  expect(getInitialStateHandler({})).toEqual({
+    ...updatedState,
+    alwaysOnTop: false,
+  });
 });

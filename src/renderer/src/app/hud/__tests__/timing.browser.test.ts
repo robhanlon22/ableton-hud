@@ -1,63 +1,22 @@
-import { createDefaultHudState } from "@shared/ipc";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import {
-  DOWNBEAT_LAST_BAR_FLASH_MS,
-  EMPHASIZED_FLASH_MS,
-  flashDuration,
-  STANDARD_FLASH_MS,
-} from "../timing";
+import { flashDuration } from "../timing";
 
-describe("flashDuration", () => {
-  it("returns longest flash for last-bar downbeats", () => {
+it.each([
+  { isDownbeat: false, isLastBar: false, milliseconds: 150 },
+  { isDownbeat: true, isLastBar: false, milliseconds: 230 },
+  { isDownbeat: false, isLastBar: true, milliseconds: 230 },
+  { isDownbeat: true, isLastBar: true, milliseconds: 320 },
+])(
+  "flashes for $milliseconds ms with downbeat=$isDownbeat and last bar=$isLastBar",
+  ({ isDownbeat, isLastBar, milliseconds }) => {
     // arrange
-    const state = {
-      ...createDefaultHudState("elapsed", false),
-      isDownbeat: true,
-      isLastBar: true,
-    };
+    const beat = { isDownbeat, isLastBar };
 
     // act
-    const duration = flashDuration(state);
+    const duration = flashDuration(beat);
 
     // assert
-    expect(duration).toBe(DOWNBEAT_LAST_BAR_FLASH_MS);
-  });
-
-  it("returns medium flash when either downbeat or last-bar is true", () => {
-    // arrange
-    const downbeatState = {
-      ...createDefaultHudState("elapsed", false),
-      isDownbeat: true,
-      isLastBar: false,
-    };
-    const lastBarState = {
-      ...createDefaultHudState("elapsed", false),
-      isDownbeat: false,
-      isLastBar: true,
-    };
-
-    // act
-    const downbeatDuration = flashDuration(downbeatState);
-    const lastBarDuration = flashDuration(lastBarState);
-
-    // assert
-    expect(downbeatDuration).toBe(EMPHASIZED_FLASH_MS);
-    expect(lastBarDuration).toBe(EMPHASIZED_FLASH_MS);
-  });
-
-  it("returns shortest flash during regular beats", () => {
-    // arrange
-    const state = {
-      ...createDefaultHudState("elapsed", false),
-      isDownbeat: false,
-      isLastBar: false,
-    };
-
-    // act
-    const duration = flashDuration(state);
-
-    // assert
-    expect(duration).toBe(STANDARD_FLASH_MS);
-  });
-});
+    expect(duration).toBe(milliseconds);
+  },
+);

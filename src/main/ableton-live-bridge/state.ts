@@ -125,32 +125,6 @@ interface CounterState {
 }
 
 /**
- * Inputs required to compute elapsed beats in a loop-aware clip.
- */
-interface ElapsedLoopBeatsOptions {
-  /**
-   * Current playback position in beats.
-   */
-  currentPosition: number;
-  /**
-   * Whether playback started before the loop start point.
-   */
-  hasLoopIntro: boolean;
-  /**
-   * Whether playback has entered the looped section.
-   */
-  inLoopSection: boolean;
-  /**
-   * Playback position at clip launch time.
-   */
-  launchPosition: number;
-  /**
-   * Bridge snapshot used to resolve loop boundaries.
-   */
-  snapshot: BridgeStateSnapshot;
-}
-
-/**
  * Builds the current HUD state snapshot from bridge runtime state.
  * @param snapshot - The current bridge runtime snapshot.
  * @returns The rendered HUD state.
@@ -174,7 +148,7 @@ export function buildHudState(snapshot: BridgeStateSnapshot): HudState {
     beatFlashToken: snapshot.beatFlashToken,
     beatInBar,
     clipColor: snapshot.clipColor,
-    clipIndex: snapshot.activeClip?.clip ?? undefined,
+    clipIndex: snapshot.activeClip?.clip,
     clipName: snapshot.clipName,
     compactView: false,
     connected: snapshot.connected,
@@ -195,18 +169,6 @@ export function buildHudState(snapshot: BridgeStateSnapshot): HudState {
 }
 
 /**
- * Creates zeroed counter parts for initial HUD state.
- * @returns A counter parts object with all fields set to `0`.
- */
-function createDefaultCounterParts(): CounterParts {
-  return {
-    bar: 0,
-    beat: 0,
-    sixteenth: 0,
-  };
-}
-
-/**
  * Computes counter display state for the currently active clip.
  * @param snapshot - The current bridge runtime snapshot.
  * @param timingGrid - The effective timing grid for the current signature.
@@ -216,30 +178,25 @@ function resolveCounterState(
   snapshot: BridgeStateSnapshot,
   timingGrid: TimingGrid,
 ): CounterState {
-  const defaultState: CounterState = {
-    counterParts: createDefaultCounterParts(),
-    isLastBar: false,
-    lastBarSource: undefined,
-  };
-
   if (
     snapshot.activeClip === undefined ||
     snapshot.currentPosition === undefined
   ) {
-    return defaultState;
+    return {
+      counterParts: { bar: 0, beat: 0, sixteenth: 0 },
+      isLastBar: false,
+      lastBarSource: undefined,
+    };
   }
 
   const currentPosition = snapshot.currentPosition;
   const launchPosition = snapshot.launchPosition ?? currentPosition;
 
   if (hasValidLoopSpan(snapshot.clipMeta)) {
-    const snapshotWithPosition = {
-      ...snapshot,
-      currentPosition,
-    };
     return resolveLoopCounterState(
-      snapshotWithPosition,
+      snapshot,
       timingGrid,
+      currentPosition,
       launchPosition,
     );
   }
@@ -264,59 +221,27 @@ function resolveCounterState(
 }
 
 /**
- * Resolves elapsed loop beats for elapsed-mode display.
- * @param options - The current loop timing inputs and bridge snapshot.
- * @returns The elapsed beat count.
- */
-function resolveElapsedLoopBeats(
-  options: Readonly<ElapsedLoopBeatsOptions>,
-): number {
-  const {
-    currentPosition,
-    hasLoopIntro,
-    inLoopSection,
-    launchPosition,
-    snapshot,
-  } = options;
-  const isIntroPhase = hasLoopIntro && !inLoopSection;
-  const startPosition = isIntroPhase
-    ? launchPosition
-    : snapshot.clipMeta.loopStart;
-  return Math.max(currentPosition - startPosition, 0);
-}
-
-/**
  * Computes loop-aware counter state.
  * @param snapshot - The current bridge runtime snapshot.
  * @param timingGrid - The effective timing grid for the current signature.
+ * @param currentPosition - The current playback position in beats.
  * @param launchPosition - The clip launch position.
  * @returns The loop-aware counter state.
  */
 function resolveLoopCounterState(
-  snapshot: BridgeStateSnapshot & {
-    /**
-     *
-     */
-    currentPosition: number;
-  },
+  snapshot: BridgeStateSnapshot,
   timingGrid: TimingGrid,
+  currentPosition: number,
   launchPosition: number,
 ): CounterState {
-  const currentPosition = snapshot.currentPosition;
   const hasLoopIntro = launchPosition < snapshot.clipMeta.loopStart - EPSILON;
   const inLoopSection =
     snapshot.loopWrapCount > 0 ||
     currentPosition >= snapshot.clipMeta.loopStart - EPSILON;
-  const elapsedBeats =
-    snapshot.mode === "elapsed"
-      ? resolveElapsedLoopBeats({
-          currentPosition,
-          hasLoopIntro,
-          inLoopSection,
-          launchPosition,
-          snapshot,
-        })
-      : 0;
+  const startPosition =
+    hasLoopIntro && !inLoopSection
+      ? launchPosition
+      : snapshot.clipMeta.loopStart;
   const remainingToLoopEnd = Math.max(
     snapshot.clipMeta.loopEnd - currentPosition,
     0,
@@ -325,7 +250,10 @@ function resolveLoopCounterState(
   return {
     counterParts:
       snapshot.mode === "elapsed"
-        ? toElapsedCounterParts(elapsedBeats, timingGrid)
+        ? toElapsedCounterParts(
+            Math.max(currentPosition - startPosition, 0),
+            timingGrid,
+          )
         : toRemainingCounterParts(remainingToLoopEnd, timingGrid),
     isLastBar: computeIsLastBar(remainingToLoopEnd, timingGrid.beatsPerBar),
     lastBarSource: "loop_end",

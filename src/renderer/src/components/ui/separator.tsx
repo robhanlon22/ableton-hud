@@ -1,10 +1,7 @@
+import type { ComponentPropsWithRef } from "react";
+
 import { Root } from "@radix-ui/react-separator";
 import { cn } from "@renderer/lib/utilities";
-import {
-  type ComponentPropsWithoutRef,
-  type ComponentRef,
-  type Ref,
-} from "react";
 
 /**
  * Renders the shared separator primitive with HUD styling.
@@ -12,20 +9,12 @@ import {
  * @returns The styled separator element.
  */
 const Separator = (
-  properties: Readonly<
-    ComponentPropsWithoutRef<typeof Root> & {
-      /**
-       *
-       */
-      ref?: Ref<ComponentRef<typeof Root>>;
-    }
-  >,
+  properties: Readonly<ComponentPropsWithRef<typeof Root>>,
 ): React.JSX.Element => {
   const {
     className,
     decorative = true,
     orientation = "horizontal",
-    ref,
     ...separatorProperties
   } = properties;
 
@@ -38,7 +27,6 @@ const Separator = (
       )}
       decorative={decorative}
       orientation={orientation}
-      ref={ref}
       {...separatorProperties}
     />
   );

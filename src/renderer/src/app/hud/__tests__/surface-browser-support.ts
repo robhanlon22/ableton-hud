@@ -2,6 +2,7 @@ import type { HudSurfaceProperties } from "@renderer/app/hud/surface";
 import type { HudState } from "@shared/types";
 
 import { createDefaultHudState } from "@shared/ipc";
+import { createRef } from "react";
 import { vi } from "vitest";
 
 /**
@@ -25,21 +26,6 @@ export const makeNamedHudState = (
 });
 
 /**
- * Builds a HUD state fixture with metadata placeholders.
- * @param overrides - Partial state overrides to merge into the fixture.
- * @returns The HUD state fixture.
- */
-export const makeMetadataPlaceholderHudState = (
-  overrides: Partial<HudState> = {},
-): HudState => ({
-  ...createDefaultHudState(),
-  connected: true,
-  counterText: "2:3:4",
-  isPlaying: true,
-  ...overrides,
-});
-
-/**
  * Builds a HUD surface prop object for renderer tests.
  * @param state - The HUD state to render.
  * @param propertyOverrides - Partial prop overrides to merge into the fixture.
@@ -51,7 +37,7 @@ export const makeHudSurfaceProperties = (
     Omit<HudSurfaceProperties, "compactPanelRef" | "state">
   > = {},
 ): HudSurfaceProperties => ({
-  compactPanelRef: { current: document.createElement("div") },
+  compactPanelRef: createRef<HTMLDivElement>(),
   isCompactView: false,
   isFlashActive: false,
   onToggleCompactView: vi.fn(),

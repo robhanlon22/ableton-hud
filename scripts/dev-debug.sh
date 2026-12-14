@@ -20,7 +20,7 @@ renderer_start_port="${ABLETON_HUD_RENDERER_DEBUG_PORT:-9222}"
 main_port="$(next_free_port "$main_start_port")"
 renderer_port="$(next_free_port "$renderer_start_port")"
 
-echo "AOSC debug ports:"
+echo "Ableton HUD debug ports:"
 echo "  main inspector:     $main_port"
 echo "  renderer debugger:  $renderer_port"
 

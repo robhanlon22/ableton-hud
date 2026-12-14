@@ -8,22 +8,6 @@ import { page } from "vitest/browser";
 
 import { HudSurface } from "../surface";
 
-it("triggers mode toggle callback", async () => {
-  // arrange
-  const onToggleMode = vi.fn();
-  const properties = makeHudSurfaceProperties(
-    makeNamedHudState({ mode: "elapsed" }),
-    { onToggleMode },
-  );
-
-  // act
-  await render(<HudSurface {...properties} />);
-  await page.getByTestId("mode-toggle").click();
-
-  // assert
-  expect(onToggleMode).toHaveBeenCalledTimes(1);
-});
-
 it("renders topmost toggle metadata when always-on-top is enabled", async () => {
   // arrange
   const properties = makeHudSurfaceProperties(

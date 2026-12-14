@@ -10,7 +10,13 @@ import {
   HudModeSchema,
   HudStateSchema,
 } from "@shared/ipc";
-import { app, BrowserWindow, ipcMain, nativeTheme } from "electron";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  nativeTheme,
+  type Rectangle,
+} from "electron";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,48 +26,6 @@ const moduleDirectoryPath = path.dirname(moduleFilePath);
 const E2E_SESSION_DATA_DIRECTORY_NAME = "session-data";
 const MAX_PORT_NUMBER = 65_535;
 
-/**
- * Stores the content-size bounds to restore after leaving compact mode.
- */
-interface CompactWindowBounds {
-  /** Restored content height in pixels. */
-  contentHeight: number;
-  /** Restored content width in pixels. */
-  contentWidth: number;
-  /** Restored window x-position in screen coordinates. */
-  x: number;
-  /** Restored window y-position in screen coordinates. */
-  y: number;
-}
-
-/**
- * Describes the initial content bounds used when creating the HUD window.
- */
-interface InitialWindowBounds {
-  /** Initial content height in pixels. */
-  height: number;
-  /** Initial content width in pixels. */
-  width: number;
-  /** Optional initial window x-position in screen coordinates. */
-  x?: number;
-  /** Optional initial window y-position in screen coordinates. */
-  y?: number;
-}
-
-/**
- * Persists a concrete window rectangle for the HUD window.
- */
-interface StoredWindowBounds {
-  /** Stored content height in pixels. */
-  height: number;
-  /** Stored content width in pixels. */
-  width: number;
-  /** Stored window x-position in screen coordinates. */
-  x: number;
-  /** Stored window y-position in screen coordinates. */
-  y: number;
-}
-
 let mainWindow: BrowserWindow | undefined;
 let latestHudState: HudState | undefined;
 let bridge: AbletonLiveBridge | undefined;
@@ -69,7 +33,8 @@ let mode: HudMode = "elapsed";
 let trackLocked = false;
 let isCompactView = false;
 let suppressPersist = false;
-let preCompactBounds: CompactWindowBounds | undefined;
+// Save the expanded content size and screen position while the counter is compact.
+let preCompactBounds: Rectangle | undefined;
 
 const WINDOW_CONTENT_WIDTH = 370;
 const WINDOW_CONTENT_HEIGHT = 180;
@@ -119,7 +84,7 @@ function applyEndToEndThemeOverride(): void {
 /**
  * Applies the floating-window policy used by the HUD.
  * @param win - Main HUD window instance.
- * @param enabled - Whether FLOAT mode is enabled.
+ * @param enabled - Whether the HUD should stay above other windows.
  */
 function applyHudTopmost(win: BrowserWindow, enabled: boolean): void {
   if (process.platform === "darwin") {
@@ -176,12 +141,15 @@ async function createWindow(): Promise<void> {
   const prefs = await prefStore.load();
   const windowBounds = prefs.windowBounds;
   isCompactView = prefs.compactMode;
-  preCompactBounds = resolvePreCompactBounds(windowBounds);
+  preCompactBounds = isCompactView ? windowBounds : undefined;
 
   mainWindow = new BrowserWindow({
-    ...resolveInitialWindowBounds(windowBounds),
+    ...windowBounds,
     alwaysOnTop: false,
     autoHideMenuBar: true,
+    height: isCompactView
+      ? COMPACT_CONTENT_HEIGHT
+      : (windowBounds?.height ?? WINDOW_CONTENT_HEIGHT),
     resizable: !isCompactView,
     titleBarStyle: "default",
     useContentSize: true,
@@ -191,6 +159,9 @@ async function createWindow(): Promise<void> {
       preload: resolvePreloadPath(),
       sandbox: false,
     },
+    width: isCompactView
+      ? COMPACT_CONTENT_WIDTH
+      : (windowBounds?.width ?? WINDOW_CONTENT_WIDTH),
   });
   applyHudTopmost(mainWindow, prefs.alwaysOnTop);
   await loadRenderer(mainWindow);
@@ -223,14 +194,7 @@ async function handleSetCompactView(
   if (parsedRequest.enabled) {
     const { height, width } = parsedRequest;
     if (!isCompactView) {
-      const bounds = mainWindow.getBounds();
-      const [contentWidth, contentHeight] = mainWindow.getContentSize();
-      preCompactBounds = {
-        contentHeight,
-        contentWidth,
-        x: bounds.x,
-        y: bounds.y,
-      };
+      preCompactBounds = readWindowBounds(mainWindow);
     }
 
     suppressPersist = true;
@@ -250,10 +214,7 @@ async function handleSetCompactView(
   mainWindow.setResizable(true);
   if (preCompactBounds) {
     mainWindow.setPosition(preCompactBounds.x, preCompactBounds.y);
-    mainWindow.setContentSize(
-      preCompactBounds.contentWidth,
-      preCompactBounds.contentHeight,
-    );
+    mainWindow.setContentSize(preCompactBounds.width, preCompactBounds.height);
   }
 
   isCompactView = false;
@@ -339,29 +300,12 @@ async function persistPrefs(): Promise<void> {
     return;
   }
 
-  const bounds = mainWindow.getBounds();
-  const [contentWidth, contentHeight] = mainWindow.getContentSize();
-  const persistedBounds =
-    isCompactView && preCompactBounds
-      ? preCompactBounds
-      : {
-          contentHeight,
-          contentWidth,
-          x: bounds.x,
-          y: bounds.y,
-        };
-
   await prefStore.save({
     alwaysOnTop: mainWindow.isAlwaysOnTop(),
     compactMode: isCompactView,
     mode,
     trackLocked,
-    windowBounds: {
-      height: persistedBounds.contentHeight,
-      width: persistedBounds.contentWidth,
-      x: persistedBounds.x,
-      y: persistedBounds.y,
-    },
+    windowBounds: preCompactBounds ?? readWindowBounds(mainWindow),
   });
 }
 
@@ -374,6 +318,17 @@ function persistUnlessSuppressed(): void {
   }
 
   void persistPrefs();
+}
+
+/**
+ * Match BrowserWindow's useContentSize option by excluding the frame.
+ * @param win - The expanded HUD window.
+ * @returns Screen position and the size of the renderer's content area.
+ */
+function readWindowBounds(win: BrowserWindow): Rectangle {
+  const { x, y } = win.getBounds();
+  const [width, height] = win.getContentSize();
+  return { height, width, x, y };
 }
 
 /**
@@ -400,10 +355,7 @@ function registerWindowListeners(win: BrowserWindow): void {
   win.on("resize", persistUnlessSuppressed);
   win.on("move", persistUnlessSuppressed);
   win.webContents.on("did-finish-load", () => {
-    const initialState = latestHudState
-      ? withWindowState(latestHudState)
-      : buildDefaultState();
-    mainWindow?.webContents.send(HUD_CHANNELS.state, initialState);
+    mainWindow?.webContents.send(HUD_CHANNELS.state, getInitialState());
   });
   win.on("closed", () => {
     mainWindow = undefined;
@@ -421,55 +373,6 @@ function resolveAlwaysOnTop(): boolean {
 }
 
 /**
- * Resolves the starting bounds for the main HUD window.
- * @param windowBounds - Stored content bounds, if preferences already exist.
- * @returns Window bounds suitable for the next BrowserWindow construction.
- */
-function resolveInitialWindowBounds(
-  windowBounds?: StoredWindowBounds,
-): InitialWindowBounds {
-  const positionBounds = windowBounds
-    ? {
-        x: windowBounds.x,
-        y: windowBounds.y,
-      }
-    : {};
-  if (isCompactView) {
-    return {
-      ...positionBounds,
-      height: COMPACT_CONTENT_HEIGHT,
-      width: COMPACT_CONTENT_WIDTH,
-    };
-  }
-
-  return {
-    ...positionBounds,
-    height: windowBounds?.height ?? WINDOW_CONTENT_HEIGHT,
-    width: windowBounds?.width ?? WINDOW_CONTENT_WIDTH,
-  };
-}
-
-/**
- * Resolves the bounds to restore when exiting compact mode.
- * @param windowBounds - Stored content bounds from the preference file.
- * @returns The non-compact window bounds when compact mode is active.
- */
-function resolvePreCompactBounds(
-  windowBounds?: StoredWindowBounds,
-): CompactWindowBounds | undefined {
-  if (!isCompactView || !windowBounds) {
-    return undefined;
-  }
-
-  return {
-    contentHeight: windowBounds.height,
-    contentWidth: windowBounds.width,
-    x: windowBounds.x,
-    y: windowBounds.y,
-  };
-}
-
-/**
  * Finds the emitted preload bundle across the supported output extensions.
  * @returns The absolute preload bundle path that exists on disk.
  */
@@ -479,11 +382,10 @@ function resolvePreloadPath(): string {
     path.join(moduleDirectoryPath, "../preload/index.js"),
     path.join(moduleDirectoryPath, "../preload/index.mjs"),
   ];
-  const preloadPath =
-    preloadCandidates.find((candidate) => existsSync(candidate)) ??
-    preloadCandidates[0];
-
-  if (!existsSync(preloadPath)) {
+  const preloadPath = preloadCandidates.find((candidate) =>
+    existsSync(candidate),
+  );
+  if (preloadPath === undefined) {
     throw new Error(
       `Unable to find preload bundle. Tried: ${preloadCandidates.join(", ")}`,
     );

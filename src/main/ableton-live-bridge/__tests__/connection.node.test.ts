@@ -5,13 +5,16 @@ import {
   DEFAULT_LIVE_HOST,
   flushMicrotasks,
   RECONNECT_DELAY_MS,
-  resetBridgeTestEnvironment,
   resolved,
   resolveHarnessEventHandler,
   STOP_RECONNECT_DELAY_MS,
-  wsCtorMock,
 } from "@main/ableton-live-bridge/__tests__/test-support";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import WebSocket from "ws";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const CUSTOM_LIVE_HOST = "bridge.internal.example";
 const DOUBLE_CALL_COUNT = 2;
@@ -35,14 +38,10 @@ const throwUnsetConnectResolver = (): never => {
   throw new TypeError("Expected a connect resolver to be assigned.");
 };
 
-beforeEach(() => {
-  resetBridgeTestEnvironment();
-});
-
-it("resolves host and port config and installs the ws fallback", async () => {
+it("resolves host and port config and installs the ws fallback", () => {
   // arrange
   // act
-  const { harness } = await createBridge({
+  const { harness } = createBridge({
     host: CUSTOM_LIVE_HOST,
     port: String(OVERRIDDEN_LIVE_PORT),
     websocketUndefined: true,
@@ -53,13 +52,13 @@ it("resolves host and port config and installs the ws fallback", async () => {
     host: CUSTOM_LIVE_HOST,
     port: OVERRIDDEN_LIVE_PORT,
   });
-  expect(globalThis.WebSocket).toBe(wsCtorMock);
+  expect(globalThis.WebSocket).toBe(WebSocket);
 });
 
-it("falls back to the default port for invalid environment input", async () => {
+it("falls back to the default port for invalid environment input", () => {
   // arrange
   // act
-  const { harness } = await createBridge({ port: INVALID_LIVE_PORT });
+  const { harness } = createBridge({ port: INVALID_LIVE_PORT });
 
   // assert
   expect(harness.options).toEqual({
@@ -70,7 +69,7 @@ it("falls back to the default port for invalid environment input", async () => {
 
 it("registers connect and disconnect handlers and controls start and stop", async () => {
   // arrange
-  const { bridge, harness, onState } = await createBridge();
+  const { bridge, harness, onState } = createBridge();
 
   bridge.start();
   bridge.start();
@@ -85,7 +84,6 @@ it("registers connect and disconnect handlers and controls start and stop", asyn
   // assert
   expect(harness.instance.connect).toHaveBeenCalledTimes(1);
   expect(harness.instance.disconnect).toHaveBeenCalledTimes(1);
-  expect(onState).toHaveBeenCalled();
   expect(onState.mock.lastCall?.[0]).toEqual(
     expect.objectContaining({
       clipName: undefined,
@@ -99,7 +97,7 @@ it("registers connect and disconnect handlers and controls start and stop", asyn
 
 it("handles connect failure by emitting a disconnected state", async () => {
   // arrange
-  const { bridge, harness, onState } = await createBridge();
+  const { bridge, harness, onState } = createBridge();
   harness.instance.connect.mockRejectedValueOnce(new Error("boom"));
 
   // act
@@ -107,7 +105,6 @@ it("handles connect failure by emitting a disconnected state", async () => {
   await flushMicrotasks();
 
   // assert
-  expect(onState).toHaveBeenCalled();
   expect(onState.mock.lastCall?.[0].connected).toBe(false);
   bridge.stop();
 });
@@ -115,7 +112,7 @@ it("handles connect failure by emitting a disconnected state", async () => {
 it("retries after a startup connect failure and resets backoff after connect", async () => {
   // arrange
   vi.useFakeTimers();
-  const { harness, session: bridge } = await createSession();
+  const { harness, session: bridge } = createSession();
   harness.instance.connect.mockRejectedValueOnce(new Error("boot-fail"));
 
   // act
@@ -134,7 +131,7 @@ it("retries after a startup connect failure and resets backoff after connect", a
 
 it("does not run concurrent connect attempts while one is in flight", async () => {
   // arrange
-  const { harness, session: bridge } = await createSession();
+  const { harness, session: bridge } = createSession();
   let resolveConnect: () => void = throwUnsetConnectResolver;
   harness.instance.connect.mockImplementation(
     () =>
@@ -160,7 +157,7 @@ it("does not run concurrent connect attempts while one is in flight", async () =
 it("cancels a pending reconnect timer when stopping the bridge", async () => {
   // arrange
   vi.useFakeTimers();
-  const { harness, session: bridge } = await createSession();
+  const { harness, session: bridge } = createSession();
   harness.instance.connect.mockRejectedValue(new Error("offline"));
 
   // act
@@ -176,7 +173,7 @@ it("cancels a pending reconnect timer when stopping the bridge", async () => {
 
 it("ignores late connect events after stop", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const bootstrapSpy = vi.spyOn(bridge, "bootstrap");
 
   // act
@@ -192,7 +189,7 @@ it("ignores late connect events after stop", async () => {
 
 it("ignores late disconnect events after stop", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const emitSpy = vi.spyOn(bridge, "emit");
 
   // act
@@ -208,7 +205,7 @@ it("ignores late disconnect events after stop", async () => {
 
 it("returns early from bootstrap when the epoch is stale", async () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   const observeSpy = vi.spyOn(bridge.access, "safeSongViewObserve");
 
   // act
@@ -220,7 +217,7 @@ it("returns early from bootstrap when the epoch is stale", async () => {
 
 it("skips reconnect work when connect fails after the bridge stops", async () => {
   // arrange
-  const { harness, session: bridge } = await createSession();
+  const { harness, session: bridge } = createSession();
   let rejectConnect: (error: Error) => void = throwUnsetConnectRejector;
   harness.instance.connect.mockImplementationOnce(
     () =>
@@ -243,9 +240,9 @@ it("skips reconnect work when connect fails after the bridge stops", async () =>
   expect(bridge.connected).toBe(false);
 });
 
-it("returns early when scheduling reconnect while stopped", async () => {
+it("returns early when scheduling reconnect while stopped", () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   bridge.started = false;
   const timeoutSpy = vi.spyOn(globalThis, "setTimeout");
 
@@ -256,9 +253,9 @@ it("returns early when scheduling reconnect while stopped", async () => {
   expect(timeoutSpy).not.toHaveBeenCalled();
 });
 
-it("updates mode and toggles track lock", async () => {
+it("updates mode and toggles track lock", () => {
   // arrange
-  const { bridge, onState } = await createBridge();
+  const { bridge, onState } = createBridge();
 
   bridge.setTrackLocked(false);
   bridge.setMode("remaining");
@@ -273,9 +270,9 @@ it("updates mode and toggles track lock", async () => {
   expect(onState).toHaveBeenCalled();
 });
 
-it("applies a pending selected track when unlocking", async () => {
+it("applies a pending selected track when unlocking", () => {
   // arrange
-  const { session: bridge } = await createSession();
+  const { session: bridge } = createSession();
   bridge.trackLocked = true;
   bridge.pendingSelectedTrack = PENDING_TRACK_INDEX;
   const applySpy = vi

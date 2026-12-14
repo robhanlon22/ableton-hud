@@ -1,3 +1,5 @@
+import type { RawData } from "ws";
+
 import { z } from "zod";
 
 const DEFAULT_SCENE_ID = 301;
@@ -10,9 +12,9 @@ const DEFAULT_TRACK_COLOR = 0xff_d0_00;
 
 const wireMessageSchema = z.object({
   action: z.string().optional(),
-  args: z.record(z.string(), z.unknown()).optional(),
-  path: z.string().optional(),
-  uuid: z.string().optional(),
+  args: z.record(z.string(), z.unknown()).default({}),
+  path: z.string().default(""),
+  uuid: z.string().default(""),
 });
 
 /**
@@ -210,10 +212,8 @@ export interface TrackState {
   playingSlotIndex: number;
 }
 
-/**
- *
- */
-export type WireMessage = z.infer<typeof wireMessageSchema>;
+/** Requests accepted by the fake Live server. */
+type WireMessage = z.infer<typeof wireMessageSchema>;
 
 export const DEFAULT_SNAPSHOT: FakeLiveSnapshot = {
   scenes: [
@@ -282,7 +282,7 @@ export function buildClipSlotPath(
 /**
  * Parses a websocket wire payload into a normalized message.
  * @param raw - Raw JSON payload received from the client.
- * @returns Parsed wire message with optional fields preserved.
+ * @returns Live request with defaults for omitted arguments, path and request ID.
  */
 export function parseWireMessage(raw: string): WireMessage {
   return wireMessageSchema.parse(JSON.parse(raw));
@@ -305,20 +305,13 @@ export function toOptionalNumber(value: unknown): number | undefined {
  * @param payload - Raw payload from the ws message callback.
  * @returns UTF-8 decoded string payload.
  */
-export function toUtf8String(payload: unknown): string {
-  if (typeof payload === "string") {
-    return payload;
-  }
-  if (payload instanceof ArrayBuffer) {
-    return Buffer.from(payload).toString("utf8");
-  }
+export function toUtf8String(payload: RawData): string {
   if (Array.isArray(payload)) {
-    const buffers = payload.map((part) => {
-      return Buffer.isBuffer(part) ? part : Buffer.from(part);
-    });
-    return Buffer.concat(buffers).toString("utf8");
+    return Buffer.concat(payload).toString("utf8");
   }
-  return Buffer.isBuffer(payload) ? payload.toString("utf8") : "";
+  return Buffer.isBuffer(payload)
+    ? payload.toString("utf8")
+    : Buffer.from(payload).toString("utf8");
 }
 
 /**

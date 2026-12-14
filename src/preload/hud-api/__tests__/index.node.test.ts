@@ -1,200 +1,73 @@
-import type { HudState } from "@shared/types";
-
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createDefaultHudState } from "@shared/ipc";
+import { expect, it, vi } from "vitest";
 
 import type { HudApi } from "../index";
 
-/**
- *
- */
+/** The IPC listener receives untrusted state from main. */
 type HudStateListener = (_event: unknown, state: unknown) => void;
 
-const exposeInMainWorldMock = vi.fn<(key: string, value: unknown) => void>();
-const invokeMock = vi.fn<
-  (channel: string, ...arguments_: unknown[]) => Promise<unknown>
->(() => Promise.resolve());
-const onMock = vi.fn<(channel: string, listener: HudStateListener) => void>();
-const removeListenerMock =
+const exposeInMainWorld = vi.fn<(key: string, api: HudApi) => void>();
+const invoke = vi
+  .fn<(channel: string, ...arguments_: unknown[]) => Promise<unknown>>()
+  .mockResolvedValue(undefined);
+const on = vi.fn<(channel: string, listener: HudStateListener) => void>();
+const removeListener =
   vi.fn<(channel: string, listener: HudStateListener) => void>();
 
 vi.mock("electron", () => ({
-  contextBridge: {
-    exposeInMainWorld: exposeInMainWorldMock,
-  },
-  ipcRenderer: {
-    invoke: invokeMock,
-    on: onMock,
-    removeListener: removeListenerMock,
-  },
+  contextBridge: { exposeInMainWorld },
+  ipcRenderer: { invoke, on, removeListener },
 }));
 
-/**
- * Creates a valid HUD state payload for preload tests.
- * @returns A valid HUD state fixture.
- */
-function createStatePayload(): HudState {
-  return {
-    alwaysOnTop: true,
-    beatFlashToken: 0,
-    beatInBar: 1,
-    clipColor: undefined,
-    clipIndex: undefined,
-    clipName: undefined,
-    compactView: false,
-    connected: false,
-    counterParts: {
-      bar: 0,
-      beat: 0,
-      sixteenth: 0,
-    },
-    counterText: "0:0:0",
-    isDownbeat: true,
-    isLastBar: false,
-    isPlaying: false,
-    lastBarSource: undefined,
-    mode: "elapsed",
-    sceneColor: undefined,
-    sceneName: undefined,
-    trackColor: undefined,
-    trackIndex: undefined,
-    trackLocked: false,
-    trackName: undefined,
+it("exposes hudApi once and routes renderer requests to main", async () => {
+  // arrange
+  const state = {
+    ...createDefaultHudState(),
+    connected: true,
+    counterText: "2:1:3",
   };
-}
+  const request = { enabled: true, height: 10, width: 20 };
+  invoke.mockResolvedValueOnce(state);
 
-/**
- * Returns the exposed HUD API object.
- * @returns The validated HUD API.
- */
-function getHudApi(): HudApi {
-  if (exposeInMainWorldMock.mock.calls.length === 0) {
-    throw new TypeError("hudApi was not exposed.");
-  }
+  // act
+  await import("@preload/index");
+  const [[key, api]] = exposeInMainWorld.mock.calls;
+  const initial = await api.getInitialState();
+  await api.setMode("remaining");
+  await api.setCompactView(request);
+  await api.toggleTopmost();
+  await api.toggleTrackLock();
 
-  const firstExposeCall = exposeInMainWorldMock.mock.calls[0];
-  const [, exposedValue] = firstExposeCall;
-  if (!isHudApi(exposedValue)) {
-    throw new TypeError("hudApi was not exposed in the expected shape.");
-  }
-
-  return exposedValue;
-}
-
-/**
- * Returns the last registered HUD state listener.
- * @returns The registered HUD state listener callback.
- */
-function getHudStateListener(): HudStateListener {
-  const listener = onMock.mock.calls.at(-1)?.[1];
-  if (!isHudStateListener(listener)) {
-    throw new TypeError("hud state listener was not registered.");
-  }
-
-  return listener;
-}
-
-/**
- * Checks whether a value matches the HUD preload API contract.
- * @param value - Candidate value to validate.
- * @returns Whether the value is a HUD API implementation.
- */
-function isHudApi(value: unknown): value is HudApi {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    "getInitialState" in value &&
-    "onHudState" in value &&
-    "setCompactView" in value &&
-    "setMode" in value &&
-    "toggleTopmost" in value &&
-    "toggleTrackLock" in value
-  );
-}
-
-/**
- * Checks whether a value is a HUD state listener.
- * @param value - Candidate value to validate.
- * @returns Whether the value is a HUD state listener callback.
- */
-function isHudStateListener(value: unknown): value is HudStateListener {
-  return typeof value === "function";
-}
-
-describe("preload hudApi exposure", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    exposeInMainWorldMock.mockReset();
-    invokeMock.mockReset();
-    onMock.mockReset();
-    removeListenerMock.mockReset();
-  });
-
-  it("exposes hudApi and routes ipc calls", async () => {
-    // arrange
-    const statePayload = createStatePayload();
-    invokeMock.mockImplementation((channel: string) => {
-      return channel === "hud:get-initial-state"
-        ? Promise.resolve(statePayload)
-        : Promise.resolve();
-    });
-
-    // act
-    const { exposeHudApi } = await import("../index");
-    exposeHudApi();
-    const api = getHudApi();
-
-    // assert
-    await api.getInitialState();
-    await api.setMode("remaining");
-    await api.setCompactView({
-      enabled: true,
-      height: 10,
-      width: 20,
-    });
-    await api.toggleTopmost();
-    await api.toggleTrackLock();
-
-    const listener = vi.fn<(state: unknown) => void>();
-    const unsubscribe = api.onHudState(listener);
-    expect(onMock).toHaveBeenCalledTimes(1);
-    unsubscribe();
-    expect(removeListenerMock).toHaveBeenCalledTimes(1);
-    expect(exposeInMainWorldMock).toHaveBeenCalledTimes(1);
-    expect(invokeMock).toHaveBeenCalledWith("hud:set-mode", "remaining");
-    expect(invokeMock).toHaveBeenCalledWith("hud:toggle-topmost");
-    expect(invokeMock).toHaveBeenCalledWith("hud:toggle-track-lock");
-  });
+  // assert
+  expect(exposeInMainWorld).toHaveBeenCalledTimes(1);
+  expect(key).toBe("hudApi");
+  expect(initial).toEqual(state);
+  expect(invoke.mock.calls).toEqual([
+    ["hud:get-initial-state"],
+    ["hud:set-mode", "remaining"],
+    ["hud:set-compact-view", request],
+    ["hud:toggle-topmost"],
+    ["hud:toggle-track-lock"],
+  ]);
 });
 
-describe("preload hudApi listener validation", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    exposeInMainWorldMock.mockReset();
-    invokeMock.mockReset();
-    onMock.mockReset();
-    removeListenerMock.mockReset();
-  });
+it("forwards only valid snapshots and removes the subscribed listener", async () => {
+  // arrange
+  const callback = vi.fn();
+  const state = createDefaultHudState();
+  await import("@preload/index");
+  const [[, api]] = exposeInMainWorld.mock.calls;
 
-  it("forwards only valid hud state payloads from ipc listener", async () => {
-    // arrange
-    const callback = vi.fn();
-    const statePayload = createStatePayload();
+  // act
+  const unsubscribe = api.onHudState(callback);
+  const [[channel, listener]] = on.mock.calls;
+  listener({}, { connected: true });
+  listener({}, state);
+  unsubscribe();
 
-    // act
-    const { exposeHudApi } = await import("../index");
-    exposeHudApi();
-    getHudApi().onHudState(callback);
-    const listener = getHudStateListener();
-    listener(
-      {},
-      {
-        connected: true,
-      },
-    );
-    listener({}, statePayload);
-
-    // assert
-    expect(callback).toHaveBeenCalledTimes(1);
-    expect(callback).toHaveBeenCalledWith(statePayload);
-  });
+  // assert
+  expect(channel).toBe("hud:state");
+  expect(on).toHaveBeenCalledTimes(1);
+  expect(callback.mock.calls).toEqual([[state]]);
+  expect(removeListener.mock.calls).toEqual([["hud:state", listener]]);
 });

@@ -177,9 +177,7 @@ export class LiveBridgeAccess {
    */
   async safeSongTracks(): Promise<LiveTrack[]> {
     const tracks = await this.safeCall(() => this.song.children("tracks"));
-    return Array.isArray(tracks)
-      ? tracks.filter((track): track is LiveTrack => isLiveTrack(track))
-      : [];
+    return Array.isArray(tracks) ? tracks.filter(isLiveTrack) : [];
   }
 
   /**
@@ -257,23 +255,17 @@ export class LiveBridgeAccess {
     selectedTrackId: number,
   ): Promise<number> {
     const tracks = await this.safeSongTracks();
-    const matchedTrack = tracks.find((track) => {
-      const normalizedTrack = this.normalizers.normalizeTrackRef(track);
-      return (
-        normalizedTrack.id === selectedTrackId ||
-        normalizedTrack.rawId === selectedTrackId
-      );
-    });
-
-    if (matchedTrack === undefined) {
-      return selectedTrackId;
+    for (const track of tracks) {
+      const { id, path, rawId, rawPath } =
+        this.normalizers.normalizeTrackRef(track);
+      if (id === selectedTrackId || rawId === selectedTrackId) {
+        const parsedIndex = this.normalizers.parseTrackIndexFromPath(
+          path ?? rawPath,
+        );
+        return parsedIndex >= 0 ? parsedIndex : selectedTrackId;
+      }
     }
-
-    const normalizedTrack = this.normalizers.normalizeTrackRef(matchedTrack);
-    const parsedIndex = this.normalizers.parseTrackIndexFromPath(
-      normalizedTrack.path ?? normalizedTrack.rawPath,
-    );
-    return parsedIndex >= 0 ? parsedIndex : selectedTrackId;
+    return selectedTrackId;
   }
 
   /**

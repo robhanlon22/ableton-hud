@@ -13,8 +13,15 @@ import type {
   Cleanup,
   LiveHarness,
 } from "@main/ableton-live-bridge/__tests__/test-types";
+import type { LiveFactoryOptions } from "@main/ableton-live-bridge/types";
 import type { HudState } from "@shared/types";
 
+import {
+  AbletonLiveBridge,
+  defaultPayloadNormalizers,
+} from "@main/ableton-live-bridge";
+import { LiveBridgeAccess } from "@main/ableton-live-bridge/live-access";
+import { BridgeSession } from "@main/ableton-live-bridge/session";
 import { vi } from "vitest";
 
 let activeHarness: LiveHarness | undefined;
@@ -26,16 +33,6 @@ let activeHarness: LiveHarness | undefined;
 const noop = (): undefined => undefined;
 
 /**
- * Describes the host and port passed to the mocked Live client constructor.
- */
-interface LiveClientOptions {
-  /** Live websocket host. */
-  host: string;
-  /** Live websocket port. */
-  port: number;
-}
-
-/**
  * Describes a runtime that may expose a mutable `WebSocket` shim.
  */
 interface WebSocketRuntime {
@@ -43,52 +40,29 @@ interface WebSocketRuntime {
   WebSocket?: typeof WebSocket;
 }
 
-export const wsCtorMock = vi.fn(noop);
-
-const abletonLiveCtorMock = vi.fn((options: LiveClientOptions) => {
-  if (activeHarness === undefined) {
-    throw new Error("Expected an active Live harness.");
-  }
-
-  activeHarness.options = options;
-  return activeHarness.instance;
-});
-
-/**
- * Mocks the `ableton-live` constructor while preserving `new` semantics in tests.
- * @param options - Host and port options passed to the client constructor.
- * @returns The active mocked Live harness instance.
- */
-function createAbletonLiveMock(
-  this: unknown,
-  options: LiveClientOptions,
-): ReturnType<typeof abletonLiveCtorMock> {
-  return abletonLiveCtorMock(options);
-}
-
-const abletonLiveMock = vi.fn(createAbletonLiveMock);
-
-vi.mock("ws", () => ({ default: wsCtorMock }));
-vi.mock("ableton-live", () => ({ AbletonLive: abletonLiveMock }));
+vi.mock("ableton-live", () => ({ AbletonLive: createAbletonLiveMock }));
 
 /**
  * Creates a public bridge instance with optional environment overrides.
  * @param overrides - Optional host, port, and websocket overrides.
  * @returns A public bridge shell, its active harness, and HUD state spy.
  */
-export async function createBridge(
-  overrides?: BridgeOverrides,
-): Promise<BridgeTestContext> {
-  const runtime = await createRuntimeHarness(overrides);
-  const BridgeConstructor = runtime.bridgeModule.AbletonLiveBridge;
-  if (typeof BridgeConstructor !== "function") {
-    throw new TypeError("Expected AbletonLiveBridge constructor export.");
+export function createBridge(overrides?: BridgeOverrides): BridgeTestContext {
+  vi.stubEnv("ABLETON_HUD_LIVE_HOST", overrides?.host);
+  vi.stubEnv("ABLETON_HUD_LIVE_PORT", overrides?.port);
+  if (overrides?.websocketUndefined) {
+    vi.stubGlobal("WebSocket", undefined);
+    const runtime: WebSocketRuntime = globalThis;
+    delete runtime.WebSocket;
   }
 
+  const harness = createHarness();
+  activeHarness = harness;
+  const onState = vi.fn<(state: HudState) => void>();
   return {
-    bridge: new BridgeConstructor("elapsed", runtime.onState, false),
-    harness: runtime.harness,
-    onState: runtime.onState,
+    bridge: new AbletonLiveBridge("elapsed", onState, false),
+    harness,
+    onState,
   };
 }
 
@@ -101,49 +75,14 @@ export function createCleanupMock(): ReturnType<typeof vi.fn<Cleanup>> {
 }
 
 /**
- * Creates a default mocked Live harness.
- * @returns A harness with tracked event handlers and mocked endpoints.
- */
-export function createHarness(): LiveHarness {
-  const eventHandlers = new Map<string, () => void>();
-  const song: LiveSong = {
-    child: vi.fn(resolvedUndefined),
-    children: vi.fn(() => resolved([])),
-    get: vi.fn(resolvedUndefined),
-    observe: vi.fn(resolvedUndefined),
-  };
-  const songView: LiveSongView = {
-    children: vi.fn(resolvedUndefined),
-    observe: vi.fn(resolvedUndefined),
-  };
-
-  return {
-    eventHandlers,
-    instance: {
-      connect: vi.fn(() => resolved()),
-      disconnect: vi.fn(noop),
-      on: vi.fn((event: string, callback: () => void) => {
-        eventHandlers.set(event, callback);
-      }),
-      song,
-      songView,
-    },
-    options: undefined,
-  };
-}
-
-/**
  * Creates a default `LiveClip` test double.
  * @param overrides - Optional method overrides.
  * @returns A clip surface with fallback no-op methods.
  */
 export function createLiveClip(overrides: Partial<LiveClip> = {}): LiveClip {
-  const clipSurface: Pick<LiveClip, "get" | "observe"> = {
+  return {
     get: vi.fn(resolvedUndefined),
     observe: vi.fn(resolvedUndefined),
-  };
-  return {
-    ...clipSurface,
     ...overrides,
   };
 }
@@ -169,12 +108,9 @@ export function createLiveClipSlot(
  * @returns A scene surface with fallback no-op methods.
  */
 export function createLiveScene(overrides: Partial<LiveScene> = {}): LiveScene {
-  const get = overrides.get ?? vi.fn(resolvedUndefined);
-  const observe = overrides.observe ?? vi.fn(resolvedUndefined);
-
   return {
-    get,
-    observe,
+    get: overrides.get ?? vi.fn(resolvedUndefined),
+    observe: overrides.observe ?? vi.fn(resolvedUndefined),
   };
 }
 
@@ -193,38 +129,25 @@ export function createLiveTrack(overrides: Partial<LiveTrack> = {}): LiveTrack {
 }
 
 /**
- * Creates an internal bridge session with optional environment overrides.
- * @param overrides - Optional host, port, and websocket overrides.
- * @returns A bridge session, its active harness, and HUD state spy.
+ * Builds an isolated session against the test client.
+ * @returns The session, its client and a spy for emitted HUD states.
  */
-export async function createSession(
-  overrides?: BridgeOverrides,
-): Promise<BridgeSessionTestContext> {
-  const runtime = await createRuntimeHarness(overrides);
-  const normalizers = {
-    ...runtime.bridgeModule.defaultPayloadNormalizers,
-  };
-  const host =
-    process.env.ABLETON_HUD_LIVE_HOST ?? runtime.typesModule.DEFAULT_LIVE_HOST;
-  const port = runtime.bridgeModule.resolveLivePort(
-    process.env.ABLETON_HUD_LIVE_PORT,
-  );
-  const live = runtime.bridgeModule.defaultLiveFactory.create({ host, port });
-  const access = new runtime.accessModule.LiveBridgeAccess(
-    live.song,
-    live.songView,
-    normalizers,
-  );
+export function createSession(): BridgeSessionTestContext {
+  const harness = createHarness();
+  const live = harness.instance;
+  const normalizers = defaultPayloadNormalizers;
+  const onState = vi.fn<(state: HudState) => void>();
+  const access = new LiveBridgeAccess(live.song, live.songView, normalizers);
 
   return {
-    harness: runtime.harness,
-    onState: runtime.onState,
-    session: new runtime.sessionModule.BridgeSession({
+    harness,
+    onState,
+    session: new BridgeSession({
       access,
       live,
       mode: "elapsed",
       normalizers,
-      onState: runtime.onState,
+      onState,
       trackLocked: false,
     }),
   };
@@ -246,18 +169,6 @@ export async function flushMicrotasks(): Promise<void> {
  */
 export function rejected(error: Error): Promise<never> {
   return Promise.reject(error);
-}
-
-/**
- * Resets mocks, globals, and environment variables between bridge tests.
- */
-export function resetBridgeTestEnvironment(): void {
-  vi.clearAllMocks();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-  delete process.env.ABLETON_HUD_LIVE_HOST;
-  delete process.env.ABLETON_HUD_LIVE_PORT;
-  activeHarness = undefined;
 }
 
 /**
@@ -294,64 +205,50 @@ export function resolveHarnessEventHandler(
 }
 
 /**
- * Removes the runtime `WebSocket` shim for tests that need it absent.
- * @param runtime - Runtime whose `WebSocket` property should be cleared.
+ * Capture the endpoint passed by the default factory to the Live constructor.
+ * @param options - Host and port for this connection.
+ * @returns The current test's client.
  */
-function clearRuntimeWebSocket(runtime: WebSocketRuntime): void {
-  delete runtime.WebSocket;
+function createAbletonLiveMock(
+  this: unknown,
+  options: LiveFactoryOptions,
+): LiveHarness["instance"] {
+  if (!activeHarness) {
+    throw new Error("Expected an active Live harness.");
+  }
+  activeHarness.options = options;
+  return activeHarness.instance;
 }
 
 /**
- * Creates a shared runtime harness for bridge and session tests.
- * @param overrides - Optional host, port, and websocket overrides.
- * @returns Imported bridge modules plus the active harness and HUD state spy.
+ * Creates a default mocked Live harness.
+ * @returns A harness with tracked event handlers and mocked endpoints.
  */
-async function createRuntimeHarness(overrides?: BridgeOverrides): Promise<{
-  /**
-   *
-   */
-  accessModule: typeof import("@main/ableton-live-bridge/live-access");
-  /**
-   *
-   */
-  bridgeModule: typeof import("@main/ableton-live-bridge");
-  /**
-   *
-   */
-  harness: LiveHarness;
-  /**
-   *
-   */
-  onState: ReturnType<typeof vi.fn<(state: HudState) => void>>;
-  /**
-   *
-   */
-  sessionModule: typeof import("@main/ableton-live-bridge/session");
-  /**
-   *
-   */
-  typesModule: typeof import("@main/ableton-live-bridge/types");
-}> {
-  vi.resetModules();
-  setBridgeEnvironment(overrides);
-
-  const harness = createHarness();
-  activeHarness = harness;
-  const [bridgeModule, accessModule, sessionModule, typesModule] =
-    await Promise.all([
-      import("@main/ableton-live-bridge"),
-      import("@main/ableton-live-bridge/live-access"),
-      import("@main/ableton-live-bridge/session"),
-      import("@main/ableton-live-bridge/types"),
-    ]);
+function createHarness(): LiveHarness {
+  const eventHandlers = new Map<string, () => void>();
+  const song: LiveSong = {
+    child: vi.fn(resolvedUndefined),
+    children: vi.fn(() => resolved([])),
+    get: vi.fn(resolvedUndefined),
+    observe: vi.fn(resolvedUndefined),
+  };
+  const songView: LiveSongView = {
+    children: vi.fn(resolvedUndefined),
+    observe: vi.fn(resolvedUndefined),
+  };
 
   return {
-    accessModule,
-    bridgeModule,
-    harness,
-    onState: vi.fn<(state: HudState) => void>(),
-    sessionModule,
-    typesModule,
+    eventHandlers,
+    instance: {
+      connect: vi.fn(() => resolved()),
+      disconnect: vi.fn(noop),
+      on: vi.fn((event: string, callback: () => void) => {
+        eventHandlers.set(event, callback);
+      }),
+      song,
+      songView,
+    },
+    options: undefined,
   };
 }
 
@@ -361,28 +258,6 @@ async function createRuntimeHarness(overrides?: BridgeOverrides): Promise<{
  */
 function resolvedUndefined(): Promise<undefined> {
   return resolved();
-}
-
-/**
- * Assigns environment overrides for the next bridge creation.
- * @param overrides - Optional host, port, and websocket overrides.
- */
-function setBridgeEnvironment(overrides: BridgeOverrides | undefined): void {
-  if (overrides?.host === undefined) {
-    delete process.env.ABLETON_HUD_LIVE_HOST;
-  } else {
-    process.env.ABLETON_HUD_LIVE_HOST = overrides.host;
-  }
-
-  if (overrides?.port === undefined) {
-    delete process.env.ABLETON_HUD_LIVE_PORT;
-  } else {
-    process.env.ABLETON_HUD_LIVE_PORT = overrides.port;
-  }
-
-  if (overrides?.websocketUndefined) {
-    clearRuntimeWebSocket(globalThis);
-  }
 }
 
 export {
