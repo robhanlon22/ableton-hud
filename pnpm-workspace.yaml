@@ -2,6 +2,10 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # Chromium 156.0.8078.157 fixes CVE-2026-121035. Remove after 2026-12-24 UTC.
   - electron@45.8.1
+overrides:
+  # node-gyp 12 expects tar 7's streaming API. Version 13.2 supports tar 8.
+  "@electron/rebuild>node-gyp@^12.2.0": "^13.2.0"
+  "app-builder-lib>tar@^7.5.7": "^8.0.2"
 allowBuilds:
   "@serialport/bindings-cpp": true
   electron: true

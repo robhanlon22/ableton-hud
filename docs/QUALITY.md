@@ -20,6 +20,17 @@ list only the patched `package@version` under `minimumReleaseAgeExclude` in
 [pnpm-workspace.yaml](../pnpm-workspace.yaml). Record the CVE and removal date
 beside the entry. Run the frozen install and `pnpm audit` to verify the change.
 
+The [pnpm overrides](../pnpm-workspace.yaml) keep both packaging paths on
+`tar` 8. `node-gyp` 12 expects the old stream API, so Electron's rebuild worker
+needs [node-gyp 13.2 or later](https://github.com/nodejs/node-gyp/releases/tag/v13.2.0).
+Remove the overrides when `pnpm why tar` shows both paths use version 8 or later
+without them.
+
+When the lockfile, workspace settings or [native rebuild test](../scripts/test-native-rebuild.mjs)
+change, CI compiles a small addon and loads it in Electron on both platforms.
+To repeat the check locally, install the [node-gyp prerequisites](https://github.com/nodejs/node-gyp#installation)
+and run `node scripts/test-native-rebuild.mjs` after `pnpm run test:e2e`.
+
 ## Local checks
 
 | Change                                            | What to run                                                       | What it verifies                                                                       |
