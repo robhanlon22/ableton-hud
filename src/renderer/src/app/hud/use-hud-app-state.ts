@@ -4,7 +4,7 @@ import type { HudMode, HudState } from "@shared/types";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { createDefaultHudState } from "@shared/ipc";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { getHudApi } from "./api";
 import { flashDuration } from "./timing";
@@ -148,27 +148,24 @@ const toggleTrackLock = (): void => {
  * @returns Whether the counter should show a beat flash.
  */
 function useBeatFlash(state: HudState): boolean {
-  const { beatFlashToken, isDownbeat, isLastBar } = state;
-  const [isFlashActive, setIsFlashActive] = useState(false);
-  const lastFlashTokenRef = useRef(-1);
+  const { beatFlashToken } = state;
+  const [expiredToken, setExpiredToken] = useState<number>();
+
+  // A clip can enter its last bar between beats. Sample the duration once
+  // per beat so a later position update cannot cancel or extend the flash.
+  const readDuration = useEffectEvent(() => flashDuration(state));
 
   useEffect(() => {
-    if (beatFlashToken === lastFlashTokenRef.current) {
-      return;
-    }
-
-    lastFlashTokenRef.current = beatFlashToken;
-    setIsFlashActive(true);
     const timer = globalThis.setTimeout(() => {
-      setIsFlashActive(false);
-    }, flashDuration({ isDownbeat, isLastBar }));
+      setExpiredToken(beatFlashToken);
+    }, readDuration());
 
     return () => {
       globalThis.clearTimeout(timer);
     };
-  }, [beatFlashToken, isDownbeat, isLastBar]);
+  }, [beatFlashToken]);
 
-  return isFlashActive;
+  return expiredToken !== beatFlashToken;
 }
 
 /**

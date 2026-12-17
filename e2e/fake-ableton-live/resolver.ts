@@ -29,9 +29,7 @@ const SCENE_PATH_PATTERN = /^live_set scenes (\d+)$/u;
 const CLIP_SLOT_PATH_PATTERN = /^live_set tracks (\d+) clip_slots (\d+)$/u;
 const CLIP_PATH_PATTERN = /^live_set tracks (\d+) clip_slots (\d+) clip$/u;
 
-/**
- *
- */
+/** A scalar, an object selection or a missing Live property. */
 type LiveProperty =
   | boolean
   | number
@@ -54,9 +52,7 @@ interface PathIndexes {
   trackIndex: number;
 }
 
-/**
- *
- */
+/** Fields returned for one object in a Live child collection. */
 type SerializedLiveObject = Record<string, unknown>;
 
 /**
@@ -105,7 +101,7 @@ export function resolveGet(
   }
 
   return path === LIVE_SET_PATH
-    ? resolveSongProperty(snapshot.song, property)
+    ? songProperties(snapshot.song)[property]
     : (resolveTrackProperty(snapshot, path, property) ??
         resolveSceneProperty(snapshot, path, property) ??
         resolveClipSlotProperty(snapshot, path, property) ??
@@ -157,7 +153,7 @@ const resolveClipSlotChildren = (
   path: string,
   child: string,
 ): SerializedLiveObject[] | undefined => {
-  const trackIndex = parseTrackPrefixIndex(path);
+  const trackIndex = parseSingleIndex(TRACK_PREFIX_PATTERN, path);
   if (trackIndex === undefined || child !== CLIP_SLOTS_CHILD) {
     return undefined;
   }
@@ -189,7 +185,7 @@ const resolveClipChildren = (
   path: string,
   child: string,
 ): SerializedLiveObject[] | undefined => {
-  const indexes = parseClipSlotIndexes(path);
+  const indexes = parsePathIndexes(CLIP_SLOT_PATH_PATTERN, path);
   if (!indexes || child !== CLIP_CHILD) {
     return undefined;
   }
@@ -215,10 +211,10 @@ const resolveTrackProperty = (
   path: string,
   property: string,
 ): LiveProperty => {
-  const trackIndex = parseTrackIndex(path);
+  const trackIndex = parseSingleIndex(TRACK_PATH_PATTERN, path);
   const track =
     trackIndex === undefined ? undefined : snapshot.tracks.at(trackIndex);
-  return track ? readTrackProperty(track, property) : undefined;
+  return track ? trackProperties(track)[property] : undefined;
 };
 
 /**
@@ -233,10 +229,10 @@ const resolveSceneProperty = (
   path: string,
   property: string,
 ): LiveProperty => {
-  const sceneIndex = parseSceneIndex(path);
+  const sceneIndex = parseSingleIndex(SCENE_PATH_PATTERN, path);
   const scene =
     sceneIndex === undefined ? undefined : snapshot.scenes.at(sceneIndex);
-  return scene ? readSceneProperty(scene, property) : undefined;
+  return scene ? sceneProperties(scene)[property] : undefined;
 };
 
 /**
@@ -251,7 +247,7 @@ const resolveClipSlotProperty = (
   path: string,
   property: string,
 ): boolean | undefined => {
-  const indexes = parseClipSlotIndexes(path);
+  const indexes = parsePathIndexes(CLIP_SLOT_PATH_PATTERN, path);
   return indexes && property === "has_clip"
     ? (snapshot.tracks.at(indexes.trackIndex)?.clipSlots.at(indexes.slotIndex)
         ?.hasClip ?? false)
@@ -270,127 +266,67 @@ const resolveClipProperty = (
   path: string,
   property: string,
 ): LiveProperty => {
-  const indexes = parseClipIndexes(path);
+  const indexes = parsePathIndexes(CLIP_PATH_PATTERN, path);
   const clip =
     indexes === undefined
       ? undefined
       : snapshot.tracks.at(indexes.trackIndex)?.clipSlots.at(indexes.slotIndex)
           ?.clip;
-  return clip ? readClipProperty(clip, property) : undefined;
+  return clip ? clipProperties(clip)[property] : undefined;
 };
 
 /**
- * Resolves a song property from the fake Live snapshot.
- * @param song - Fake Live song state.
- * @param property - Requested property name.
- * @returns Serialized property value for the matched song property.
+ * @param song - Current transport and meter.
+ * @returns Live wire values in notification order.
  */
-const resolveSongProperty = (
-  song: SongState,
-  property: string,
-): LiveProperty => {
-  const propertyValues: Record<string, LiveProperty> = {
-    current_song_time: song.currentSongTime,
+export function songProperties(song: SongState): Record<string, LiveProperty> {
+  return {
     is_playing: song.isPlaying,
-    signature_denominator: song.signatureDenominator,
     signature_numerator: song.signatureNumerator,
+    signature_denominator: song.signatureDenominator,
+    current_song_time: song.currentSongTime,
   };
-  return propertyValues[property];
-};
+}
 
 /**
- * Reads a serialized track property value.
- * @param track - Fake track state.
- * @param property - Requested property name.
- * @returns Serialized property value for the track.
+ * @param track - Selected track.
+ * @returns Live wire values in notification order.
  */
-const readTrackProperty = (
+export function trackProperties(
   track: TrackState,
-  property: string,
-): LiveProperty => {
-  const propertyValues: Record<string, LiveProperty> = {
-    color: track.color,
+): Record<string, LiveProperty> {
+  return {
     name: track.name,
+    color: track.color,
     playing_slot_index: track.playingSlotIndex,
   };
-  return propertyValues[property];
-};
+}
 
 /**
- * Reads a serialized scene property value.
- * @param scene - Fake scene state.
- * @param property - Requested property name.
- * @returns Serialized property value for the scene.
+ * @param scene - Current scene.
+ * @returns Live wire values in notification order.
  */
-const readSceneProperty = (
+export function sceneProperties(
   scene: SceneState,
-  property: string,
-): LiveProperty => {
-  const propertyValues: Record<string, LiveProperty> = {
-    color: scene.color,
-    name: scene.name,
-  };
-  return propertyValues[property];
-};
+): Record<string, LiveProperty> {
+  return { name: scene.name, color: scene.color };
+}
 
 /**
- * Reads a serialized clip property value.
- * @param clip - Fake clip state.
- * @param property - Requested property name.
- * @returns Serialized property value for the clip.
+ * @param clip - Playing clip.
+ * @returns Live wire values in notification order.
  */
-const readClipProperty = (clip: ClipState, property: string): LiveProperty => {
-  const propertyValues: Record<string, LiveProperty> = {
+export function clipProperties(clip: ClipState): Record<string, LiveProperty> {
+  return {
+    name: clip.name,
     color: clip.color,
     length: clip.length,
-    loop_end: clip.loopEnd,
     loop_start: clip.loopStart,
+    loop_end: clip.loopEnd,
     looping: clip.looping,
-    name: clip.name,
     playing_position: clip.playingPosition,
   };
-  return propertyValues[property];
-};
-
-/**
- * Parses a track index from a full track path.
- * @param path - Candidate Live object path.
- * @returns Parsed track index when present.
- */
-const parseTrackIndex = (path: string): number | undefined =>
-  parseSingleIndex(TRACK_PATH_PATTERN, path);
-
-/**
- * Parses a track index from a track-path prefix.
- * @param path - Candidate Live object path.
- * @returns Parsed track index when present.
- */
-const parseTrackPrefixIndex = (path: string): number | undefined =>
-  parseSingleIndex(TRACK_PREFIX_PATTERN, path);
-
-/**
- * Parses a scene index from a scene path.
- * @param path - Candidate Live object path.
- * @returns Parsed scene index when present.
- */
-const parseSceneIndex = (path: string): number | undefined =>
-  parseSingleIndex(SCENE_PATH_PATTERN, path);
-
-/**
- * Parses track and slot indexes from a clip-slot path.
- * @param path - Candidate Live object path.
- * @returns Parsed track and slot indexes when present.
- */
-const parseClipSlotIndexes = (path: string): PathIndexes | undefined =>
-  parsePathIndexes(CLIP_SLOT_PATH_PATTERN, path);
-
-/**
- * Parses track and slot indexes from a clip path.
- * @param path - Candidate Live object path.
- * @returns Parsed track and slot indexes when present.
- */
-const parseClipIndexes = (path: string): PathIndexes | undefined =>
-  parsePathIndexes(CLIP_PATH_PATTERN, path);
+}
 
 /**
  * Parses a single numeric index from a path.

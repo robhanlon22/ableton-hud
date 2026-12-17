@@ -101,26 +101,29 @@ export interface LiveClient {
 }
 
 /**
- * Minimal Live clip surface consumed by the bridge.
+ * Live objects expose the same read and subscription methods for different properties.
  */
-export interface LiveClip {
+interface LiveObservable<Property extends string> {
   /**
-   * Reads a clip property from Live.
-   * @param property - Clip property to query.
+   * Reads a property from Live.
+   * @param property - Property to query.
    * @returns A promise resolving to the raw Live payload.
    */
-  get: (property: ClipProperty) => Promise<unknown>;
+  get: (property: Property) => Promise<unknown>;
   /**
-   * Observes a clip property from Live.
-   * @param property - Clip property to observe.
+   * Subscribes to a property in Live.
+   * @param property - Property to observe.
    * @param listener - Listener invoked with raw Live payloads.
    * @returns A promise resolving to the raw cleanup payload.
    */
   observe: (
-    property: ClipProperty,
+    property: Property,
     listener: (value: unknown) => void,
   ) => Promise<unknown>;
 }
+
+/** Clip properties used by the bridge. */
+export type LiveClip = LiveObservable<ClipProperty>;
 
 /**
  * Minimal Live clip-slot surface consumed by the bridge.
@@ -161,32 +164,13 @@ export interface LiveFactoryOptions {
   port: number;
 }
 
-/**
- * Minimal Live scene surface consumed by the bridge.
- */
-export interface LiveScene {
-  /**
-   * Reads a scene property from Live.
-   * @param property - Scene property to query.
-   * @returns A promise resolving to the raw Live payload.
-   */
-  get: (property: SceneProperty) => Promise<unknown>;
-  /**
-   * Observes a scene property from Live.
-   * @param property - Scene property to observe.
-   * @param listener - Listener invoked with raw Live payloads.
-   * @returns A promise resolving to the raw cleanup payload.
-   */
-  observe: (
-    property: SceneProperty,
-    listener: (value: unknown) => void,
-  ) => Promise<unknown>;
-}
+/** Scene properties used by the bridge. */
+export type LiveScene = LiveObservable<SceneProperty>;
 
 /**
  * Minimal Live song surface consumed by the bridge.
  */
-export interface LiveSong {
+export interface LiveSong extends LiveObservable<SongProperty> {
   /**
    * Resolves a scene or track child object from the song.
    * @param child - Song child collection to access.
@@ -200,22 +184,6 @@ export interface LiveSong {
    * @returns A promise resolving to the raw collection payload.
    */
   children: (child: "tracks") => Promise<unknown>;
-  /**
-   * Reads a song property from Live.
-   * @param property - Song property to query.
-   * @returns A promise resolving to the raw Live payload.
-   */
-  get: (property: SongProperty) => Promise<unknown>;
-  /**
-   * Observes a song property from Live.
-   * @param property - Song property to observe.
-   * @param listener - Listener invoked with raw Live payloads.
-   * @returns A promise resolving to the raw cleanup payload.
-   */
-  observe: (
-    property: SongProperty,
-    listener: (value: unknown) => void,
-  ) => Promise<unknown>;
 }
 
 /**
@@ -243,7 +211,7 @@ export interface LiveSongView {
 /**
  * Minimal Live track surface consumed by the bridge.
  */
-export interface LiveTrack {
+export interface LiveTrack extends LiveObservable<TrackProperty> {
   /**
    * Resolves a clip-slot child object from the track.
    * @param child - Track child collection to access.
@@ -252,25 +220,9 @@ export interface LiveTrack {
    */
   child: (child: "clip_slots", index: number) => Promise<unknown>;
   /**
-   * Reads a track property from Live.
-   * @param property - Track property to query.
-   * @returns A promise resolving to the raw Live payload.
-   */
-  get: (property: TrackProperty) => Promise<unknown>;
-  /**
    * Track ID supplied by the Live client.
    */
   id?: number | string;
-  /**
-   * Observes a track property from Live.
-   * @param property - Track property to observe.
-   * @param listener - Listener invoked with raw Live payloads.
-   * @returns A promise resolving to the raw cleanup payload.
-   */
-  observe: (
-    property: TrackProperty,
-    listener: (value: unknown) => void,
-  ) => Promise<unknown>;
   /**
    * Parsed Live object path for the track, when available.
    */

@@ -27,7 +27,10 @@
 Mode, track lock, floating and compact controls call the preload API. Main
 validates the requests, updates the bridge or window, and saves
 [preferences](src/main/preferences/index.ts) in `hud-preferences.json`
-under Electron's user data directory. The renderer measures the compact panel
+under Electron's user data directory. At startup, the bridge and window use
+the same saved settings. Reopening the window reloads them from disk.
+
+The renderer measures the compact panel
 and sends its dimensions to main. While the resize is pending, incoming
 playback snapshots can still carry the previous layout. The renderer keeps
 the requested layout until main confirms it. Main preserves the expanded

@@ -5,7 +5,6 @@ import {
   DEFAULT_LIVE_HOST,
   flushMicrotasks,
   RECONNECT_DELAY_MS,
-  resolved,
   resolveHarnessEventHandler,
   STOP_RECONNECT_DELAY_MS,
 } from "@main/ableton-live-bridge/__tests__/test-support";
@@ -277,7 +276,7 @@ it("applies a pending selected track when unlocking", () => {
   bridge.pendingSelectedTrack = PENDING_TRACK_INDEX;
   const applySpy = vi
     .spyOn(bridge, "applySelectedTrack")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
 
   // act
   bridge.setTrackLocked(false);

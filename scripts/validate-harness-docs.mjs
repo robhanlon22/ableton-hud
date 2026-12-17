@@ -2,9 +2,9 @@ import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
 const guides = [
-  ["docs/QUALITY.md"],
-  ["ARCHITECTURE.md", "docs/ARCHITECTURE.md"],
-  ["docs/product-specs/README.md", "docs/product-specs.md"],
+  "docs/QUALITY.md",
+  "ARCHITECTURE.md",
+  "docs/product-specs/README.md",
 ];
 const issues = [];
 
@@ -17,9 +17,9 @@ function isFile(file) {
   return statSync(file, { throwIfNoEntry: false })?.isFile();
 }
 
-for (const paths of guides) {
-  if (!paths.some((candidate) => isFile(candidate))) {
-    issues.push(`Missing ${paths.join(" or ")}`);
+for (const guide of guides) {
+  if (!isFile(guide)) {
+    issues.push(`Missing ${guide}`);
   }
 }
 
@@ -29,13 +29,9 @@ for (const file of ["AGENTS.md", "README.md"]) {
     continue;
   }
   const content = await readFile(file, "utf8");
-  for (const paths of guides) {
-    // GitHub displays a directory's README at either URL.
-    const linked = paths.some((guide) =>
-      content.includes(guide.replace(/\/README\.md$/u, "")),
-    );
-    if (!linked) {
-      issues.push(`${file} must reference ${paths.join(" or ")}`);
+  for (const guide of guides) {
+    if (!content.includes(`](${guide})`)) {
+      issues.push(`${file} must link to ${guide}`);
     }
   }
 }

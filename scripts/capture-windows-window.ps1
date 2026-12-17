@@ -9,13 +9,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-Add-Type -ReferencedAssemblies @(
-    "System.Drawing.Common",
-    "System.Drawing.Primitives"
-) -TypeDefinition @"
+# Let PowerShell resolve System.Drawing and its runtime-specific dependencies.
+# Only the Win32 calls for the window frame need compiled C#.
+Add-Type -AssemblyName System.Drawing.Common
+Add-Type -TypeDefinition @"
 using System;
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 public static class WindowCapture {
@@ -41,13 +39,6 @@ public static class WindowCapture {
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
-    public static void ThrowLastWin32Error(string operation) {
-        int errorCode = Marshal.GetLastWin32Error();
-        throw new InvalidOperationException(
-            operation + " failed with Win32 error " + errorCode + "."
-        );
-    }
-
     public static RECT GetBounds(IntPtr hwnd) {
         RECT rect;
         int hr = DwmGetWindowAttribute(
@@ -56,36 +47,10 @@ public static class WindowCapture {
             out rect,
             Marshal.SizeOf<RECT>()
         );
-        if (hr != 0) {
-            if (!GetWindowRect(hwnd, out rect)) {
-                ThrowLastWin32Error("GetWindowRect");
-            }
+        if (hr != 0 && !GetWindowRect(hwnd, out rect)) {
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         }
-
         return rect;
-    }
-
-    public static void SaveWindowPng(IntPtr hwnd, string outputPath) {
-        RECT bounds = GetBounds(hwnd);
-        int width = bounds.Right - bounds.Left;
-        int height = bounds.Bottom - bounds.Top;
-        if (width <= 0 || height <= 0) {
-            throw new InvalidOperationException("Window bounds are empty.");
-        }
-
-        using (Bitmap bitmap = new Bitmap(width, height)) {
-            using (Graphics graphics = Graphics.FromImage(bitmap)) {
-                graphics.CopyFromScreen(
-                    bounds.Left,
-                    bounds.Top,
-                    0,
-                    0,
-                    new Size(width, height)
-                );
-            }
-
-            bitmap.Save(outputPath, ImageFormat.Png);
-        }
     }
 }
 "@
@@ -93,4 +58,22 @@ public static class WindowCapture {
 $parsedHandle = [Int64]::Parse($WindowHandle, [Globalization.CultureInfo]::InvariantCulture)
 $windowPointer = [IntPtr]::new($parsedHandle)
 
-[WindowCapture]::SaveWindowPng($windowPointer, $OutputPath)
+$bounds = [WindowCapture]::GetBounds($windowPointer)
+$width = $bounds.Right - $bounds.Left
+$height = $bounds.Bottom - $bounds.Top
+if ($width -le 0 -or $height -le 0) {
+    throw "Window bounds are empty."
+}
+
+$bitmap = [System.Drawing.Bitmap]::new($width, $height)
+try {
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $bitmap.Size)
+    } finally {
+        $graphics.Dispose()
+    }
+    $bitmap.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
+} finally {
+    $bitmap.Dispose()
+}

@@ -28,6 +28,13 @@ const WINDOW_BOUNDS = {
   x: WINDOW_X,
   y: WINDOW_Y,
 };
+const SAVED_PREFS = {
+  alwaysOnTop: false,
+  compactMode: false,
+  mode: "remaining",
+  trackLocked: true,
+  windowBounds: WINDOW_BOUNDS,
+} as const;
 
 let runtime: IndexMainRuntime;
 
@@ -35,17 +42,11 @@ beforeEach(() => {
   runtime = createIndexMainRuntime();
 });
 
-it("boots app side effects and registers core IPC handlers", async () => {
+it("starts the bridge and window from the same preferences and registers IPC handlers", async () => {
   // arrange
   process.env.ABLETON_HUD_RENDERER_DEBUG_PORT = DEBUG_PORT;
   process.env.ELECTRON_RENDERER_URL = RENDERER_URL;
-  runtime.prefLoadMock.mockResolvedValue({
-    alwaysOnTop: false,
-    compactMode: false,
-    mode: "remaining",
-    trackLocked: true,
-    windowBounds: { ...WINDOW_BOUNDS },
-  });
+  runtime.prefLoadMock.mockResolvedValueOnce(SAVED_PREFS);
 
   // act
   await bootIndexMainModule();
@@ -63,6 +64,7 @@ it("boots app side effects and registers core IPC handlers", async () => {
     mode: "remaining",
     trackLocked: true,
   });
+  expect(windowInstance.options).toMatchObject(WINDOW_BOUNDS);
   expect(windowInstance.loadURL).toHaveBeenCalledWith(RENDERER_URL);
   expect(runtime.ipcHandlers.has(HUD_CHANNELS.getInitialState)).toBe(true);
   expect(runtime.ipcHandlers.has(HUD_CHANNELS.setMode)).toBe(true);
@@ -107,13 +109,7 @@ it("applies an explicit e2e theme override", async () => {
 
 it("persists compact toggles and topmost changes", async () => {
   // arrange
-  runtime.prefLoadMock.mockResolvedValue({
-    alwaysOnTop: false,
-    compactMode: false,
-    mode: "remaining",
-    trackLocked: true,
-    windowBounds: { ...WINDOW_BOUNDS },
-  });
+  runtime.prefLoadMock.mockResolvedValueOnce(SAVED_PREFS);
   await bootIndexMainModule();
   const windowInstance = runtime.windows[0];
   const compactHandler = resolveIpcHandler(
@@ -172,12 +168,14 @@ it("stops the bridge on quit and recreates the window on activate", async () => 
   // act
   runtime.app.emit("before-quit");
   windowInstance.emit("closed");
+  runtime.prefLoadMock.mockResolvedValueOnce(SAVED_PREFS);
   runtime.app.emit("activate");
   await setImmediate();
 
   // assert
   expect(bridgeInstance.stop).toHaveBeenCalledTimes(1);
   expect(runtime.windows).toHaveLength(SECOND_WINDOW_COUNT);
+  expect(runtime.windows[1].options).toMatchObject(WINDOW_BOUNDS);
 });
 
 it("persists unsuppressed move events from the main window", async () => {

@@ -72,10 +72,12 @@ Vitest shuffles files and tests. To reproduce an ordering failure, set
 ### Electron tests
 
 `pnpm run test:e2e` builds the app and installs Electron before the first test.
-The [harness](../e2e/hud/harness.ts) launches `out/main/index.js` with a
-temporary profile and the [fake Live server](../e2e/fake-ableton-live/server.ts).
-Keep [Playwright](../playwright.electron.config.ts) serial with one worker and
-traces retained on failure.
+Each test gets a fresh [Live server](../e2e/fake-ableton-live/server.ts).
+Use the [`app` fixture](../e2e/hud/fixtures.ts) for a temporary profile and
+automatic shutdown. Tests that control shutdown or relaunch use `fakeServer`
+and [launch the app](../e2e/hud/harness.ts) themselves. Run
+[Playwright](../playwright.electron.config.ts) with one worker and retain
+traces on failure.
 
 On macOS, a helper process can keep Playwright’s pipes open after Electron
 exits. If shutdown takes more than five seconds, the harness stops the test
@@ -110,16 +112,14 @@ macOS 15 and on Windows for pull requests, pushes to `main` and `v*` tags.
 Each platform runs all four checks on one runner to avoid waiting for a
 separate Mac for each check. CI lint sets `SKIP=test-suite` because the next
 step runs coverage. The macOS build includes both Intel and Apple Silicon.
-The reusable
-[debug action](../.github/actions/debug-tmate/action.yml) is available for
-manual dispatches and defaults to actor-only access.
 
 - **UI changes** — Inspect the affected states on both platforms in
   `playwright-artifacts-macos` and `playwright-artifacts-windows`. The smoke
   suite captures playing, stopped, disconnected, remaining and compact.
-  Check the job log for capture fallbacks. A renderer screenshot shows HUD
-  content but omits the native window frame. Attach a screenshot or recording
-  to the PR.
+  macOS captures the window by ID. Windows copies the screen area inside
+  its frame bounds. If either fails, the job logs `[hud-screenshot]` and
+  Playwright captures the renderer without the native frame. Attach a
+  screenshot or recording to the PR.
 - **Published report** — Successful Electron tests produce `playwright-blob-report-*`.
   On `main`, CI [stages](../scripts/stage-playwright-blob-reports.sh) and
   merges both platforms' reports for [GitHub Pages](https://robhanlon22.github.io/ableton-hud/).

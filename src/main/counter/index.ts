@@ -5,10 +5,9 @@ const DEFAULT_BEATS_PER_BAR = 4;
 const DEFAULT_INDEX_OFFSET = 1;
 const FINAL_SIXTEENTH_INDEX = 3;
 
-// Transport beat counter tracks whole song beats starting at 0.
 /**
  * Computes the 1-based beat index within the current bar.
- * @param beatCounter - The running beat count reported by Live.
+ * @param beatCounter - The zero-based whole beat in the song.
  * @param beatsPerBar - The number of beats in one bar.
  * @returns The beat position in the range `1..beatsPerBar`.
  */
@@ -145,10 +144,7 @@ function toMusicalPositionParts(
   const safeBeats = Number.isFinite(totalBeats) ? Math.max(0, totalBeats) : 0;
 
   const barIndex = Math.floor((safeBeats + EPSILON) / timingGrid.beatsPerBar);
-  let withinBar = safeBeats - barIndex * timingGrid.beatsPerBar;
-  if (withinBar < 0) {
-    withinBar = 0;
-  }
+  const withinBar = Math.max(0, safeBeats - barIndex * timingGrid.beatsPerBar);
 
   const beatIndex = Math.floor((withinBar + EPSILON) / timingGrid.beatLength);
   const clampedBeatIndex = Math.min(

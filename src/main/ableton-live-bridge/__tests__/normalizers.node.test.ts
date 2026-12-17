@@ -1,74 +1,37 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  defaultLiveFactory,
+  defaultPayloadNormalizers as normalizers,
+  parseTrackIndexFromPath,
+  resolveLivePort,
+  toBoolean,
+  toColorValue,
+  toNumber,
+  toSceneColorValue,
+  toStringValue,
+} from "@main/ableton-live-bridge/normalizers";
+import { expect, it, vi } from "vitest";
+
+const liveConstructor = vi.hoisted(() => vi.fn());
+vi.mock("ableton-live", () => ({ AbletonLive: liveConstructor }));
 
 const CUSTOM_PORT = 4242;
 const DEFAULT_PORT = 9001;
 const INVALID_PORT = "99999";
-const NAN_COLOR = Number.NaN;
 const MASKED_COLOR = 0xff_ff_ff;
 const RAW_TRACK_ID = 42;
 const TRACK_INDEX = 7;
 const TRACK_PATH = "live_set tracks 7";
-const UNSET_PATH: string | undefined = undefined;
-const UNSET_PORT: string | undefined = undefined;
 
-/**
- * Loads the normalizers module with a minimal mocked Live client.
- * @returns The imported normalizers module.
- */
-const loadNormalizersModule = async () => {
-  vi.doMock("ableton-live", () => ({
-    AbletonLive: vi.fn(() => ({
-      song: {},
-      songView: {},
-    })),
-  }));
-
-  return import("@main/ableton-live-bridge/normalizers");
-};
-
-/**
- * Creates a mocked Live client with the required song surfaces.
- * @returns The mocked Live client.
- */
-function createCompleteLiveClient() {
-  return {
-    song: {},
-    songView: {},
-  };
-}
-
-/**
- * Creates a mocked Live client without the required song surfaces.
- * @returns The incomplete mocked Live client.
- */
-function createIncompleteLiveClient() {
-  return {
-    song: undefined,
-    songView: undefined,
-  };
-}
-
-beforeEach(() => {
-  vi.resetModules();
-});
-
-afterEach(() => {
-  vi.resetModules();
-  vi.doUnmock("ableton-live");
-});
-
-it("normalizes track-path parsing, ports, and booleans", async () => {
+it("normalizes track-path parsing, ports, and booleans", () => {
   // arrange
-  const module = await loadNormalizersModule();
-
   // act
-  const invalidTrackIndex = module.parseTrackIndexFromPath(UNSET_PATH);
-  const parsedTrackIndex = module.parseTrackIndexFromPath(TRACK_PATH);
-  const defaultPort = module.resolveLivePort(UNSET_PORT);
-  const invalidPort = module.resolveLivePort(INVALID_PORT);
-  const customPort = module.resolveLivePort(String(CUSTOM_PORT));
-  const falseBoolean = module.toBoolean({});
-  const trueBoolean = module.toBoolean("1");
+  const invalidTrackIndex = parseTrackIndexFromPath(undefined);
+  const parsedTrackIndex = parseTrackIndexFromPath(TRACK_PATH);
+  const defaultPort = resolveLivePort(undefined);
+  const invalidPort = resolveLivePort(INVALID_PORT);
+  const customPort = resolveLivePort(String(CUSTOM_PORT));
+  const falseBoolean = toBoolean({});
+  const trueBoolean = toBoolean("1");
 
   // assert
   expect(invalidTrackIndex).toBe(-1);
@@ -80,17 +43,15 @@ it("normalizes track-path parsing, ports, and booleans", async () => {
   expect(trueBoolean).toBe(true);
 });
 
-it("normalizes colors, numbers, and strings", async () => {
+it("normalizes colors, numbers, and strings", () => {
   // arrange
-  const module = await loadNormalizersModule();
-
   // act
-  const invalidColor = module.toColorValue(NAN_COLOR);
-  const maskedColor = module.toColorValue(MASKED_COLOR);
-  const fallbackNumber = module.toNumber("nope", CUSTOM_PORT);
-  const sceneColor = module.toSceneColorValue(0);
-  const stringValue = module.toStringValue(Symbol.for("bridge"));
-  const emptyString = module.toStringValue({ bad: true });
+  const invalidColor = toColorValue(Number.NaN);
+  const maskedColor = toColorValue(MASKED_COLOR);
+  const fallbackNumber = toNumber("nope", CUSTOM_PORT);
+  const sceneColor = toSceneColorValue(0);
+  const stringValue = toStringValue(Symbol.for("bridge"));
+  const emptyString = toStringValue({ bad: true });
 
   // assert
   expect(invalidColor).toBeUndefined();
@@ -101,18 +62,14 @@ it("normalizes colors, numbers, and strings", async () => {
   expect(emptyString).toBe("");
 });
 
-it("normalizes payload helper objects", async () => {
+it("normalizes payload helper objects", () => {
   // arrange
-  const module = await loadNormalizersModule();
-
   // act
-  const normalizedCleanup =
-    module.defaultPayloadNormalizers.normalizeCleanup("noop");
-  const selectedTrackPayload =
-    module.defaultPayloadNormalizers.normalizeSelectedTrackPayload({
-      raw: { path: TRACK_PATH },
-    });
-  const normalizedTrack = module.defaultPayloadNormalizers.normalizeTrackRef({
+  const normalizedCleanup = normalizers.normalizeCleanup("noop");
+  const selectedTrackPayload = normalizers.normalizeSelectedTrackPayload({
+    raw: { path: TRACK_PATH },
+  });
+  const normalizedTrack = normalizers.normalizeTrackRef({
     raw: {
       id: "42",
       path: TRACK_PATH,
@@ -134,10 +91,8 @@ it("normalizes payload helper objects", async () => {
   });
 });
 
-it("matches decimal Live IDs with legacy numeric selections", async () => {
+it("matches decimal Live IDs with legacy numeric selections", () => {
   // arrange
-  const { defaultPayloadNormalizers: normalizers } =
-    await loadNormalizersModule();
   const stringId = String(RAW_TRACK_ID);
 
   // act
@@ -155,11 +110,8 @@ it("matches decimal Live IDs with legacy numeric selections", async () => {
   expect(track.rawId).toBe(selection.directId);
 });
 
-it("rejects invalid Live IDs without coercing them to track numbers", async () => {
+it("rejects invalid Live IDs without coercing them to track numbers", () => {
   // arrange
-  const { defaultPayloadNormalizers: normalizers } =
-    await loadNormalizersModule();
-
   // act
   const selection = normalizers.normalizeSelectedTrackPayload("42oops");
   const track = normalizers.normalizeTrackRef({
@@ -173,29 +125,22 @@ it("rejects invalid Live IDs without coercing them to track numbers", async () =
   expect(track.rawId).toBeUndefined();
 });
 
-it("creates a live client when the constructor exposes song surfaces", async () => {
+it("creates a live client when the constructor exposes song surfaces", () => {
   // arrange
-  vi.doMock("ableton-live", () => ({
-    AbletonLive: vi.fn(createCompleteLiveClient),
-  }));
-  const module = await import("@main/ableton-live-bridge/normalizers");
+  const options = { host: "127.0.0.1", port: CUSTOM_PORT };
+  liveConstructor.mockImplementationOnce(createCompleteLiveClient);
 
   // act
-  const createdClient = module.defaultLiveFactory.create({
-    host: "127.0.0.1",
-    port: CUSTOM_PORT,
-  });
+  const createdClient = defaultLiveFactory.create(options);
 
   // assert
+  expect(liveConstructor).toHaveBeenCalledWith(options);
   expect(createdClient).toEqual(createCompleteLiveClient());
 });
 
-it("throws when the live client constructor omits song surfaces", async () => {
+it("throws when the live client constructor omits song surfaces", () => {
   // arrange
-  vi.doMock("ableton-live", () => ({
-    AbletonLive: vi.fn(createIncompleteLiveClient),
-  }));
-  const module = await import("@main/ableton-live-bridge/normalizers");
+  const options = { host: "127.0.0.1", port: CUSTOM_PORT };
 
   // act
   /**
@@ -203,10 +148,7 @@ it("throws when the live client constructor omits song surfaces", async () => {
    * @returns The created client when construction succeeds.
    */
   function createClient(): unknown {
-    return module.defaultLiveFactory.create({
-      host: "127.0.0.1",
-      port: CUSTOM_PORT,
-    });
+    return defaultLiveFactory.create(options);
   }
 
   // assert
@@ -214,3 +156,11 @@ it("throws when the live client constructor omits song surfaces", async () => {
     "Ableton Live client did not expose song surfaces.",
   );
 });
+
+/**
+ * Creates a Live client with the song surfaces required by the bridge.
+ * @returns The mocked Live client.
+ */
+function createCompleteLiveClient() {
+  return { song: {}, songView: {} };
+}

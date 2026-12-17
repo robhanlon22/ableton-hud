@@ -1,9 +1,7 @@
 import type {
   ClipTimingMeta,
-  CounterParts,
   HudMode,
   HudState,
-  LastBarSource,
   TimingGrid,
 } from "@shared/types";
 
@@ -23,13 +21,13 @@ import type { BridgeClipReference } from "./types";
 /**
  * Immutable bridge fields needed to derive the current HUD state.
  */
-interface BridgeStateSnapshot {
+export interface BridgeStateSnapshot {
   /**
    * Currently active clip reference, when one is selected and playing.
    */
   activeClip: BridgeClipReference | undefined;
   /**
-   * One-based beat counter tracked by the bridge runtime.
+   * Zero-based whole beat in the song.
    */
   beatCounter: number;
   /**
@@ -109,20 +107,10 @@ interface BridgeStateSnapshot {
 /**
  * Counter rendering state derived from the bridge snapshot.
  */
-interface CounterState {
-  /**
-   * Formatted bar/beat/sixteenth counter parts.
-   */
-  counterParts: CounterParts;
-  /**
-   * Whether the transport is currently within the final bar of the target span.
-   */
-  isLastBar: boolean;
-  /**
-   * Source used to determine last-bar status.
-   */
-  lastBarSource: LastBarSource | undefined;
-}
+type CounterState = Pick<
+  HudState,
+  "counterParts" | "isLastBar" | "lastBarSource"
+>;
 
 /**
  * Builds the current HUD state snapshot from bridge runtime state.
@@ -189,63 +177,14 @@ function resolveCounterState(
     };
   }
 
-  const currentPosition = snapshot.currentPosition;
+  const { clipMeta, currentPosition } = snapshot;
   const launchPosition = snapshot.launchPosition ?? currentPosition;
-
-  if (hasValidLoopSpan(snapshot.clipMeta)) {
-    return resolveLoopCounterState(
-      snapshot,
-      timingGrid,
-      currentPosition,
-      launchPosition,
-    );
-  }
-
-  const remainingToClipEnd = Math.max(
-    snapshot.clipMeta.length - currentPosition,
-    0,
-  );
-  const counterParts =
-    snapshot.mode === "elapsed"
-      ? toElapsedCounterParts(
-          Math.max(currentPosition - launchPosition, 0),
-          timingGrid,
-        )
-      : toRemainingCounterParts(remainingToClipEnd, timingGrid);
-
-  return {
-    counterParts,
-    isLastBar: computeIsLastBar(remainingToClipEnd, timingGrid.beatsPerBar),
-    lastBarSource: "clip_end",
-  };
-}
-
-/**
- * Computes loop-aware counter state.
- * @param snapshot - The current bridge runtime snapshot.
- * @param timingGrid - The effective timing grid for the current signature.
- * @param currentPosition - The current playback position in beats.
- * @param launchPosition - The clip launch position.
- * @returns The loop-aware counter state.
- */
-function resolveLoopCounterState(
-  snapshot: BridgeStateSnapshot,
-  timingGrid: TimingGrid,
-  currentPosition: number,
-  launchPosition: number,
-): CounterState {
-  const hasLoopIntro = launchPosition < snapshot.clipMeta.loopStart - EPSILON;
-  const inLoopSection =
-    snapshot.loopWrapCount > 0 ||
-    currentPosition >= snapshot.clipMeta.loopStart - EPSILON;
-  const startPosition =
-    hasLoopIntro && !inLoopSection
-      ? launchPosition
-      : snapshot.clipMeta.loopStart;
-  const remainingToLoopEnd = Math.max(
-    snapshot.clipMeta.loopEnd - currentPosition,
-    0,
-  );
+  const looping = hasValidLoopSpan(clipMeta);
+  const startPosition = looping
+    ? resolveLoopStart(snapshot, currentPosition, launchPosition)
+    : launchPosition;
+  const endPosition = looping ? clipMeta.loopEnd : clipMeta.length;
+  const remaining = Math.max(endPosition - currentPosition, 0);
 
   return {
     counterParts:
@@ -254,8 +193,27 @@ function resolveLoopCounterState(
             Math.max(currentPosition - startPosition, 0),
             timingGrid,
           )
-        : toRemainingCounterParts(remainingToLoopEnd, timingGrid),
-    isLastBar: computeIsLastBar(remainingToLoopEnd, timingGrid.beatsPerBar),
-    lastBarSource: "loop_end",
+        : toRemainingCounterParts(remaining, timingGrid),
+    isLastBar: computeIsLastBar(remaining, timingGrid.beatsPerBar),
+    lastBarSource: looping ? "loop_end" : "clip_end",
   };
+}
+
+/**
+ * Counts from launch during the intro and from loop start after entering the loop.
+ * @param snapshot - The current bridge runtime snapshot.
+ * @param currentPosition - The current playback position in beats.
+ * @param launchPosition - The clip launch position.
+ * @returns The position where elapsed counting starts.
+ */
+function resolveLoopStart(
+  snapshot: BridgeStateSnapshot,
+  currentPosition: number,
+  launchPosition: number,
+): number {
+  const { loopStart } = snapshot.clipMeta;
+  const hasLoopIntro = launchPosition < loopStart - EPSILON;
+  const inLoopSection =
+    snapshot.loopWrapCount > 0 || currentPosition >= loopStart - EPSILON;
+  return hasLoopIntro && !inLoopSection ? launchPosition : loopStart;
 }

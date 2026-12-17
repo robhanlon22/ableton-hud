@@ -1,4 +1,4 @@
-import type { HudMode, HudState } from "@shared/types";
+import type { HudState } from "@shared/types";
 import type { CSSProperties } from "react";
 
 import { cn } from "@renderer/lib/utilities";
@@ -131,15 +131,6 @@ export function metadataPillStyle(
 }
 
 /**
- * Converts HUD mode enum values into user-facing labels.
- * @param mode - Current HUD counter mode.
- * @returns The label to render for the mode toggle button.
- */
-export function modeLabel(mode: HudMode): string {
-  return mode === "elapsed" ? "Elapsed" : "Remaining";
-}
-
-/**
  * Maps transport and connection state to a compact status kind.
  * @param state - HUD state snapshot.
  * @returns The derived status kind.
@@ -149,38 +140,6 @@ export function statusKind(state: HudState): StatusKind {
     return "disconnected";
   }
   return state.isPlaying ? "playing" : "stopped";
-}
-
-/**
- * Maps a status kind to the corresponding user-facing label.
- * @param status - Status kind returned by {@link statusKind}.
- * @returns A short status label for accessibility text.
- */
-export function statusLabel(status: StatusKind): string {
-  if (status === "playing") {
-    return "Playing";
-  }
-  return status === "stopped" ? "Stopped" : "Disconnected";
-}
-
-/**
- * Chooses badge variant colors from the current transport state.
- * @param status - Transport state shown in the badge.
- * @param isLastBar - Whether to warn about the approaching clip end.
- * @returns The badge variant name for the status indicator.
- */
-export function statusVariant(
-  status: StatusKind,
-  isLastBar: boolean,
-): "neutral" | "offline" | "success" | "warning" {
-  if (status === "disconnected") {
-    return "offline";
-  }
-  if (status === "playing") {
-    return isLastBar ? "warning" : "success";
-  }
-
-  return "neutral";
 }
 
 /**

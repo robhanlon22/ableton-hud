@@ -1,31 +1,37 @@
 import type { HudState } from "@shared/types";
 
-import {
-  createIndexMainRuntime,
-  type IndexMainRuntime,
-} from "@main/app/__tests__/runtime";
+import { createIndexMainRuntime } from "@main/app/__tests__/runtime";
 import {
   bootIndexMainModule,
   resolveIpcHandler,
 } from "@main/app/__tests__/utilities";
 import { createDefaultHudState, HUD_CHANNELS } from "@shared/ipc";
-import { beforeEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-let runtime: IndexMainRuntime;
-
-beforeEach(() => {
-  runtime = createIndexMainRuntime();
-});
+/**
+ * Finish renderer hydration before observing bridge updates.
+ * @returns The bridge, its renderer and the handler for reading the latest state.
+ */
+async function bootWithRenderer() {
+  const runtime = createIndexMainRuntime();
+  await bootIndexMainModule();
+  const windowInstance = runtime.windows[0];
+  windowInstance.webContents.emit("did-finish-load");
+  windowInstance.webContents.send.mockClear();
+  return {
+    bridgeInstance: runtime.bridgeInstances[0],
+    getInitialStateHandler: resolveIpcHandler(
+      runtime,
+      HUD_CHANNELS.getInitialState,
+    ),
+    windowInstance,
+  };
+}
 
 it("forwards disconnected and reconnected bridge snapshots to the renderer", async () => {
   // arrange
-  await bootIndexMainModule();
-  const windowInstance = runtime.windows[0];
-  const bridgeInstance = runtime.bridgeInstances[0];
-  const getInitialStateHandler = resolveIpcHandler(
-    runtime,
-    HUD_CHANNELS.getInitialState,
-  );
+  const { bridgeInstance, getInitialStateHandler, windowInstance } =
+    await bootWithRenderer();
   const disconnectedState: HudState = {
     ...createDefaultHudState(),
     connected: false,
@@ -39,8 +45,6 @@ it("forwards disconnected and reconnected bridge snapshots to the renderer", asy
     isPlaying: true,
     trackName: "Recovered Track",
   };
-  windowInstance.webContents.emit("did-finish-load");
-  windowInstance.webContents.send.mockClear();
 
   // act
   bridgeInstance.emitState(disconnectedState);
@@ -58,13 +62,8 @@ it("forwards disconnected and reconnected bridge snapshots to the renderer", asy
 
 it("sends the first valid bridge snapshot and skips later identical snapshots", async () => {
   // arrange
-  await bootIndexMainModule();
-  const windowInstance = runtime.windows[0];
-  const bridgeInstance = runtime.bridgeInstances[0];
-  const getInitialStateHandler = resolveIpcHandler(
-    runtime,
-    HUD_CHANNELS.getInitialState,
-  );
+  const { bridgeInstance, getInitialStateHandler, windowInstance } =
+    await bootWithRenderer();
   const snapshot: HudState = {
     ...createDefaultHudState(),
     connected: true,
@@ -85,8 +84,6 @@ it("sends the first valid bridge snapshot and skips later identical snapshots", 
       sixteenth: 4,
     },
   };
-  windowInstance.webContents.emit("did-finish-load");
-  windowInstance.webContents.send.mockClear();
 
   // act
   bridgeInstance.emitState(snapshot);
@@ -103,13 +100,8 @@ it("sends the first valid bridge snapshot and skips later identical snapshots", 
 
 it("stores changed bridge snapshots after the main window closes", async () => {
   // arrange
-  await bootIndexMainModule();
-  const windowInstance = runtime.windows[0];
-  const bridgeInstance = runtime.bridgeInstances[0];
-  const getInitialStateHandler = resolveIpcHandler(
-    runtime,
-    HUD_CHANNELS.getInitialState,
-  );
+  const { bridgeInstance, getInitialStateHandler, windowInstance } =
+    await bootWithRenderer();
   const updatedState: HudState = {
     ...createDefaultHudState(),
     connected: true,
@@ -117,8 +109,6 @@ it("stores changed bridge snapshots after the main window closes", async () => {
     isPlaying: true,
     trackName: "Background Update",
   };
-  windowInstance.webContents.emit("did-finish-load");
-  windowInstance.webContents.send.mockClear();
   windowInstance.emit("closed");
 
   // act

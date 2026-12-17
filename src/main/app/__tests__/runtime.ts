@@ -144,7 +144,6 @@ class TestWindow extends ElectronEvents {
  * @returns The mocked boundaries and the instances the app creates.
  */
 export function createIndexMainRuntime() {
-  vi.resetModules();
   setProcessPlatform("linux");
   vi.stubEnv("ABLETON_HUD_E2E_THEME", undefined);
   vi.stubEnv("ABLETON_HUD_E2E_USER_DATA", undefined);

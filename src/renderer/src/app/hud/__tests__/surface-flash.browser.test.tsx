@@ -10,54 +10,24 @@ import { HudSurface } from "../surface";
 
 it("applies flash panel classes for downbeat and last-bar combinations", async () => {
   // arrange
-  const properties = makeHudSurfaceProperties(
-    makeNamedHudState({ isDownbeat: true, isLastBar: true }),
-    { isFlashActive: true },
-  );
+  const initial = makeNamedHudState({ isDownbeat: true, isLastBar: true });
+  const properties = makeHudSurfaceProperties(initial, { isFlashActive: true });
 
   // act
   const view = await render(<HudSurface {...properties} />);
+  const panel = page.getByTestId("counter-panel");
 
   // assert
-  await expect
-    .element(page.getByTestId("counter-panel"))
-    .toHaveClass("border-[#83545a]");
-
-  await view.rerender(
-    <HudSurface
-      {...makeHudSurfaceProperties(
-        makeNamedHudState({ isDownbeat: false, isLastBar: true }),
-        { isFlashActive: true },
-      )}
-    />,
-  );
-  await expect
-    .element(page.getByTestId("counter-panel"))
-    .toHaveClass("border-[#7a4f54]");
-
-  await view.rerender(
-    <HudSurface
-      {...makeHudSurfaceProperties(
-        makeNamedHudState({ isDownbeat: true, isLastBar: false }),
-        { isFlashActive: true },
-      )}
-    />,
-  );
-  await expect
-    .element(page.getByTestId("counter-panel"))
-    .toHaveClass("border-[#546a4b]");
-
-  await view.rerender(
-    <HudSurface
-      {...makeHudSurfaceProperties(
-        makeNamedHudState({ isDownbeat: false, isLastBar: false }),
-        { isFlashActive: true },
-      )}
-    />,
-  );
-  await expect
-    .element(page.getByTestId("counter-panel"))
-    .toHaveClass("border-[#4a5a45]");
+  await expect.element(panel).toHaveClass("border-[#83545a]");
+  for (const { isDownbeat, isLastBar, border } of [
+    { isDownbeat: false, isLastBar: true, border: "border-[#7a4f54]" },
+    { isDownbeat: true, isLastBar: false, border: "border-[#546a4b]" },
+    { isDownbeat: false, isLastBar: false, border: "border-[#4a5a45]" },
+  ]) {
+    const state = { ...initial, isDownbeat, isLastBar };
+    await view.rerender(<HudSurface {...properties} state={state} />);
+    await expect.element(panel).toHaveClass(border);
+  }
 });
 
 it("uses compact flash styling without border classes", async () => {

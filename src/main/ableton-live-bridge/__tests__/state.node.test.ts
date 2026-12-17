@@ -1,4 +1,4 @@
-import type { ClipTimingMeta, HudMode } from "@shared/types";
+import type { BridgeStateSnapshot } from "@main/ableton-live-bridge/state";
 
 import { buildHudState } from "@main/ableton-live-bridge/state";
 import { expect, it } from "vitest";
@@ -10,38 +10,9 @@ const LOOPING_CLIP_LENGTH = 8;
 const NON_LOOPING_CLIP_LENGTH = 6;
 const PRE_LOOP_POSITION = 1;
 const REMAINING_POSITION = 5;
+const SELECTED_TRACK_INDEX = 1;
 const SIGNATURE_DENOMINATOR = 4;
 const SIGNATURE_NUMERATOR = 4;
-
-/**
- * Describes an active clip reference override for snapshot fixtures.
- */
-interface SnapshotActiveClip {
-  /** Zero-based clip index. */
-  clip: number;
-  /** Zero-based track index. */
-  track: number;
-}
-
-/**
- * Overrides selected bridge-state fields for snapshot fixtures.
- */
-interface SnapshotOverrides {
-  /** Active clip reference override. */
-  activeClip?: SnapshotActiveClip;
-  /** Clip timing metadata override. */
-  clipMeta?: ClipTimingMeta;
-  /** Current transport position override. */
-  currentPosition?: number;
-  /** Launch position override for intro timing. */
-  launchPosition?: number;
-  /** Loop-wrap counter override. */
-  loopWrapCount?: number;
-  /** Counter mode override. */
-  mode?: HudMode;
-  /** Scene color override. */
-  sceneColor?: number;
-}
 
 it("returns the default HUD state when clip timing is unavailable", () => {
   // arrange
@@ -54,7 +25,7 @@ it("returns the default HUD state when clip timing is unavailable", () => {
   expect(hudState.clipIndex).toBeUndefined();
   expect(hudState.counterText).toBe("0:0:0");
   expect(hudState.lastBarSource).toBeUndefined();
-  expect(hudState.trackIndex).toBe(ACTIVE_TRACK_INDEX);
+  expect(hudState.trackIndex).toBe(SELECTED_TRACK_INDEX);
 });
 
 it("uses the launch position during the intro before a loop begins", () => {
@@ -101,6 +72,7 @@ it("computes remaining clip-end state without a loop span", () => {
   const hudState = buildHudState(snapshot);
 
   // assert
+  expect(hudState.counterText).toBe("1:2:1");
   expect(hudState.lastBarSource).toBe("clip_end");
   expect(hudState.isLastBar).toBe(true);
   expect(hudState.trackIndex).toBe(ACTIVE_TRACK_INDEX);
@@ -111,13 +83,15 @@ it("computes remaining clip-end state without a loop span", () => {
  * @param overrides - Snapshot fields to override for the current assertion.
  * @returns A bridge-state snapshot suitable for `buildHudState`.
  */
-function createSnapshot(overrides: SnapshotOverrides = {}) {
+function createSnapshot(
+  overrides: Partial<BridgeStateSnapshot> = {},
+): BridgeStateSnapshot {
   return {
-    activeClip: overrides.activeClip,
+    activeClip: undefined,
     beatCounter: 0,
     beatFlashToken: 0,
     clipColor: undefined,
-    clipMeta: overrides.clipMeta ?? {
+    clipMeta: {
       length: LOOPING_CLIP_LENGTH,
       loopEnd: LOOP_END,
       looping: false,
@@ -125,18 +99,19 @@ function createSnapshot(overrides: SnapshotOverrides = {}) {
     },
     clipName: "Clip",
     connected: true,
-    currentPosition: overrides.currentPosition,
+    currentPosition: undefined,
     isPlaying: true,
-    launchPosition: overrides.launchPosition,
-    loopWrapCount: overrides.loopWrapCount ?? 0,
-    mode: overrides.mode ?? "elapsed",
-    sceneColor: overrides.sceneColor ?? 1,
+    launchPosition: undefined,
+    loopWrapCount: 0,
+    mode: "elapsed",
+    sceneColor: 1,
     sceneName: "Scene",
-    selectedTrack: ACTIVE_TRACK_INDEX,
+    selectedTrack: SELECTED_TRACK_INDEX,
     signatureDenominator: SIGNATURE_DENOMINATOR,
     signatureNumerator: SIGNATURE_NUMERATOR,
     trackColor: 1,
     trackLocked: false,
     trackName: "Track",
+    ...overrides,
   };
 }

@@ -2,7 +2,7 @@ import type { HudMode, HudState } from "@shared/types";
 
 import { AbletonLiveBridge } from "@main/ableton-live-bridge";
 import { areHudStatesEqual } from "@main/app/hud-state-equality";
-import { PrefStore } from "@main/preferences";
+import { type HudPreferences, PrefStore } from "@main/preferences";
 import {
   CompactViewRequestSchema,
   createDefaultHudState,
@@ -134,11 +134,11 @@ function configureAppPaths(): void {
 }
 
 /**
- * Creates the Electron browser window and restores persisted preferences.
+ * Restores the window from the startup snapshot or the latest preferences on reactivation.
+ * @param prefs - Saved window geometry and display settings.
  * @returns A promise that settles after the window is ready.
  */
-async function createWindow(): Promise<void> {
-  const prefs = await prefStore.load();
+async function createWindow(prefs: HudPreferences): Promise<void> {
   const windowBounds = prefs.windowBounds;
   isCompactView = prefs.compactMode;
   preCompactBounds = isCompactView ? windowBounds : undefined;
@@ -434,11 +434,11 @@ async function startApplication(): Promise<void> {
     bridge.start();
 
     registerIpcHandlers();
-    await createWindow();
+    await createWindow(prefs);
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {
-        void createWindow();
+        void prefStore.load().then(createWindow);
       }
     });
 

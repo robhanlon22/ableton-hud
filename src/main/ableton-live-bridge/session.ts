@@ -1,5 +1,5 @@
 /* oxlint-disable max-lines -- The internal session keeps the bridge state machine in one direct class. */
-import type { ClipTimingMeta, HudMode, HudState } from "@shared/types";
+import type { HudMode, HudState } from "@shared/types";
 
 import { EPSILON, hasValidLoopSpan } from "@main/counter";
 
@@ -103,7 +103,7 @@ export class BridgeSession {
   beatCounter = 0;
   beatFlashToken = 0;
   clipColor: number | undefined;
-  clipMeta = cloneDefaultClipMeta();
+  clipMeta = { ...DEFAULT_CLIP_META };
   clipName: string | undefined;
   clipObserverCleanups: ObserverCleanup[] = [];
   connected = false;
@@ -210,20 +210,23 @@ export class BridgeSession {
   }
 
   /**
-   * Clears clip observers and optionally preserves displayed clip metadata.
-   * @param preserveDisplay - Whether to retain current clip display fields.
+   * Clears the clip and its scene observers together.
+   * @param preserveDisplay - Whether to retain the clip and scene labels and colors.
    */
   clearClipSubscription(preserveDisplay = false): void {
     this.clearObserverGroup(this.clipObserverCleanups);
-    this.clearSceneSubscription(preserveDisplay);
+    this.clearObserverGroup(this.sceneObserverCleanups);
+    this.activeScene = undefined;
     this.activeClip = undefined;
 
     if (!preserveDisplay) {
+      this.sceneColor = undefined;
+      this.sceneName = undefined;
       this.clipName = undefined;
       this.clipColor = undefined;
     }
 
-    this.clipMeta = cloneDefaultClipMeta();
+    this.clipMeta = { ...DEFAULT_CLIP_META };
     this.resetClipRunState();
   }
 
@@ -234,20 +237,6 @@ export class BridgeSession {
   clearObserverGroup(cleanups: ObserverCleanup[]): void {
     for (const cleanup of cleanups.splice(0)) {
       void Promise.resolve(cleanup()).catch(ignoreObserverCleanupError);
-    }
-  }
-
-  /**
-   * Clears scene observers and optionally preserves displayed scene metadata.
-   * @param preserveDisplay - Whether to retain current scene display fields.
-   */
-  clearSceneSubscription(preserveDisplay = false): void {
-    this.clearObserverGroup(this.sceneObserverCleanups);
-    this.activeScene = undefined;
-
-    if (!preserveDisplay) {
-      this.sceneColor = undefined;
-      this.sceneName = undefined;
     }
   }
 
@@ -728,10 +717,7 @@ export class BridgeSession {
    * @param value - Raw Live payload for the property.
    * @returns Whether the update should emit a HUD state.
    */
-  private applySongProperty(
-    property: SongProperty,
-    value: unknown,
-  ): boolean | undefined {
+  private applySongProperty(property: SongProperty, value: unknown): boolean {
     switch (property) {
       case "current_song_time": {
         return this.handleSongTime(this.normalizers.toNumber(value));
@@ -739,7 +725,7 @@ export class BridgeSession {
 
       case "is_playing": {
         this.isPlaying = this.normalizers.toBoolean(value);
-        return;
+        return true;
       }
 
       case "signature_denominator": {
@@ -747,7 +733,7 @@ export class BridgeSession {
           1,
           Math.round(this.normalizers.toNumber(value)),
         );
-        return;
+        return true;
       }
 
       case "signature_numerator": {
@@ -755,7 +741,7 @@ export class BridgeSession {
           1,
           Math.round(this.normalizers.toNumber(value)),
         );
-        return;
+        return true;
       }
     }
   }
@@ -766,14 +752,11 @@ export class BridgeSession {
    * @param value - Raw Live payload for the property.
    * @returns Whether the update should emit a HUD state.
    */
-  private applyTrackProperty(
-    property: TrackProperty,
-    value: unknown,
-  ): boolean | undefined {
+  private applyTrackProperty(property: TrackProperty, value: unknown): boolean {
     switch (property) {
       case "name": {
         this.trackName = this.normalizers.toStringValue(value);
-        return;
+        return true;
       }
 
       case "playing_slot_index": {
@@ -785,6 +768,7 @@ export class BridgeSession {
 
       case "color": {
         this.trackColor = this.normalizers.toColorValue(value);
+        return true;
       }
     }
   }
@@ -1021,7 +1005,7 @@ export class BridgeSession {
    */
   private async observeSongProperty(property: SongProperty): Promise<void> {
     const stop = await this.access.safeSongObserve(property, (value) => {
-      if (this.applySongProperty(property, value) !== false) {
+      if (this.applySongProperty(property, value)) {
         this.emit();
       }
     });
@@ -1063,7 +1047,7 @@ export class BridgeSession {
           return;
         }
 
-        if (this.applyTrackProperty(property, value) !== false) {
+        if (this.applyTrackProperty(property, value)) {
           this.emit();
         }
       },
@@ -1182,14 +1166,6 @@ export class BridgeSession {
     this.handleSelectedTrack(trackIndex);
     this.emit();
   }
-}
-
-/**
- * Clones the default clip metadata snapshot.
- * @returns A fresh clip metadata object.
- */
-function cloneDefaultClipMeta(): ClipTimingMeta {
-  return { ...DEFAULT_CLIP_META };
 }
 
 /**

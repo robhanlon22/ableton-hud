@@ -16,9 +16,12 @@ when available, neutral styling otherwise, and a dash for each missing name.
 | Disconnected | Show **Disconnected** in full view. Reset the counter to `0:0:0` and clear the previous clip, track and scene. |
 
 In full view, the counter changes color during the last bar of the clip or
-loop. Keep the numbers readable during beat flashes. Dim the counter when
-disconnected. If transport data is missing, keep the window and controls
-visible.
+loop. A beat flashes for 150 ms, a downbeat or last-bar beat for 230 ms,
+and a last-bar downbeat for 320 ms. Entering the last bar between beats
+changes the color without extending the flash.
+
+Keep the digits readable during flashes. Dim the counter when disconnected
+and keep the window and controls visible even when transport data is missing.
 
 ## Controls and persistence
 
