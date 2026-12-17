@@ -191,7 +191,7 @@ The HUD remembers these settings and the window's size and position between laun
 
 ## Develop locally
 
-Use Node.js 22.22.2 or later on the 22.x line, or Node.js 24.15.0 or later.
+Use Node.js 22.x (22.22.2 or later), 24.x (24.15.0 or later), or 26 and above.
 Use the pnpm 12 version pinned in [package.json](package.json). Current
 macOS builds require macOS 13 (Ventura) or later.
 
