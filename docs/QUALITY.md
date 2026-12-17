@@ -8,6 +8,18 @@ pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 ```
 
+## Dependency updates
+
+pnpm requires packages to be at least seven days old, including transitive
+dependencies in the lockfile. Renovate waits seven days and groups npm minor
+and patch updates. Check the [Dependency Dashboard](https://github.com/robhanlon22/ableton-hud/issues/9)
+for pending updates and versions blocked by closed PRs.
+
+For an urgent fix to a high or critical CVE, verify the upstream advisory and
+list only the patched `package@version` under `minimumReleaseAgeExclude` in
+[pnpm-workspace.yaml](../pnpm-workspace.yaml). Record the CVE and removal date
+beside the entry. Run the frozen install and `pnpm audit` to verify the change.
+
 ## Local checks
 
 | Change                                            | What to run                                                       | What it verifies                                                                       |
