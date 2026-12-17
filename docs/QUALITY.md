@@ -86,6 +86,22 @@ A passing run verifies the simulated transport.
 Only a session with the [Max device](../README.md#2-install-the-ableton-bridge)
 can verify the connection to Live itself.
 
+## GitHub Actions lockfile
+
+After adding a workflow or changing a `uses:` reference, run
+[`gh actions-lock`](https://github.com/github/gh-actions-lock) from the repository root.
+Use `$/` for actions in this repository so the lockfile covers their dependencies.
+
+```sh
+gh extension install github/gh-actions-lock  # once
+gh actions-lock
+gh actions-lock --verify
+```
+
+Review the commit and repository IDs in [actions.lock](../.github/workflows/actions.lock)
+and commit it with the workflow changes. Renovate updates the lockfile with
+action upgrades. CI verifies it before the platform builds.
+
 ## CI and evidence
 
 [CI](../.github/workflows/ci.yml) uses [shared setup](../.github/actions/setup-ci/action.yml)
