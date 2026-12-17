@@ -116,9 +116,10 @@ step runs coverage. The macOS build includes both Intel and Apple Silicon.
 - **UI changes** — Inspect the affected states on both platforms in
   `playwright-artifacts-macos` and `playwright-artifacts-windows`. The smoke
   suite captures playing, stopped, disconnected, remaining and compact.
-  Check the job log for capture fallbacks. A renderer screenshot shows HUD
-  content but omits the native window frame. Attach a screenshot or recording
-  to the PR.
+  macOS captures the window by ID. Windows copies the screen area inside
+  its frame bounds. If either fails, the job logs `[hud-screenshot]` and
+  Playwright captures the renderer without the native frame. Attach a
+  screenshot or recording to the PR.
 - **Published report** — Successful Electron tests produce `playwright-blob-report-*`.
   On `main`, CI [stages](../scripts/stage-playwright-blob-reports.sh) and
   merges both platforms' reports for [GitHub Pages](https://robhanlon22.github.io/ableton-hud/).

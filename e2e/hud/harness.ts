@@ -1,4 +1,3 @@
-/* oxlint-disable max-lines -- shared Electron E2E harness keeps related launch and screenshot helpers together. */
 import { expect, test } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -297,136 +296,49 @@ async function captureHudScreenshot(
   app: RunningHudApp,
   screenshotPath: string,
 ): Promise<void> {
-  const capturedWindowsWindow = await captureWindowsWindowScreenshot(
-    app,
-    screenshotPath,
-  );
-  if (capturedWindowsWindow) {
-    return;
-  }
-
-  const capturedMacOsWindow = await captureMacOsWindowScreenshot(
-    app,
-    screenshotPath,
-  );
-  if (capturedMacOsWindow) {
-    return;
+  const mac = process.platform === "darwin" && CI_ENVIRONMENT_NAME === "macos";
+  const windows =
+    process.platform === "win32" && CI_ENVIRONMENT_NAME === "windows";
+  if (mac || windows) {
+    try {
+      const windowId = await readNativeWindowId(app);
+      if (mac) {
+        await execFileAsync(MACOS_SCREENSHOT_BINARY, [
+          "-x",
+          "-o",
+          "-l",
+          windowId,
+          screenshotPath,
+        ]);
+        return;
+      }
+      await execFileAsync("pwsh", [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        WINDOWS_SCREENSHOT_SCRIPT,
+        "-WindowHandle",
+        windowId,
+        "-OutputPath",
+        screenshotPath,
+      ]);
+      return;
+    } catch (error) {
+      const platform = mac ? "macOS" : "Windows";
+      const reason = formatCaptureError(error) ?? String(error);
+      process.stderr.write(
+        `[hud-screenshot] ${platform} native window capture fallback: ${reason}\n`,
+      );
+    }
   }
 
   await app.page.screenshot({
     animations: "disabled",
     path: screenshotPath,
   });
-}
-
-/**
- * Captures the current macOS HUD window via `screencapture` so native frame
- * chrome is included in the screenshot artifact.
- * @param app - Running app handles produced by {@link launchHudApp}.
- * @param screenshotPath - Destination path for the screenshot artifact.
- * @returns Whether a native-window screenshot was captured.
- */
-async function captureMacOsWindowScreenshot(
-  app: RunningHudApp,
-  screenshotPath: string,
-): Promise<boolean> {
-  if (!shouldAttemptMacOsWindowCaptureOnCi()) {
-    return false;
-  }
-
-  const mediaSourceId = await readMainWindowMediaSourceId(app);
-  if (
-    typeof mediaSourceId !== "string" ||
-    !mediaSourceId.startsWith("window:")
-  ) {
-    logNativeWindowCaptureFallback(
-      "macOS",
-      "missing Electron window media source id",
-    );
-    return false;
-  }
-
-  const [, windowId] = mediaSourceId.split(":");
-  if (typeof windowId !== "string" || windowId.length === 0) {
-    logNativeWindowCaptureFallback("macOS", "missing native window id");
-    return false;
-  }
-
-  try {
-    await execFileAsync(MACOS_SCREENSHOT_BINARY, [
-      "-x",
-      "-o",
-      "-l",
-      windowId,
-      screenshotPath,
-    ]);
-    return true;
-  } catch (error) {
-    logNativeWindowCaptureFallback(
-      "macOS",
-      "native screencapture window capture failed",
-      error,
-    );
-    return false;
-  }
-}
-
-/**
- * Captures the current Windows HUD window from the on-screen desktop so native
- * frame chrome is included in the screenshot artifact.
- * @param app - Running app handles produced by {@link launchHudApp}.
- * @param screenshotPath - Destination path for the screenshot artifact.
- * @returns Whether a native-window screenshot was captured.
- */
-async function captureWindowsWindowScreenshot(
-  app: RunningHudApp,
-  screenshotPath: string,
-): Promise<boolean> {
-  if (!shouldAttemptWindowsWindowCaptureOnCi()) {
-    return false;
-  }
-
-  const mediaSourceId = await readMainWindowMediaSourceId(app);
-  if (
-    typeof mediaSourceId !== "string" ||
-    !mediaSourceId.startsWith("window:")
-  ) {
-    logNativeWindowCaptureFallback(
-      "Windows",
-      "missing Electron window media source id",
-    );
-    return false;
-  }
-
-  const [, windowHandle] = mediaSourceId.split(":");
-  if (typeof windowHandle !== "string" || windowHandle.length === 0) {
-    logNativeWindowCaptureFallback("Windows", "missing native window handle");
-    return false;
-  }
-
-  try {
-    await execFileAsync("pwsh", [
-      "-NoLogo",
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      WINDOWS_SCREENSHOT_SCRIPT,
-      "-WindowHandle",
-      windowHandle,
-      "-OutputPath",
-      screenshotPath,
-    ]);
-    return true;
-  } catch (error) {
-    logNativeWindowCaptureFallback(
-      "Windows",
-      "native screen-region capture failed",
-      error,
-    );
-    return false;
-  }
 }
 
 /**
@@ -492,38 +404,21 @@ function formatCaptureError(error: unknown): string | undefined {
 }
 
 /**
- * Emits a visible warning when a native screenshot helper falls back to the
- * renderer-only capture path.
- * @param platformLabel - Human-readable platform label for the failing helper.
- * @param reason - Human-readable explanation for the fallback.
- * @param error - Optional process error emitted by the helper.
+ * @param app - Running Electron test app.
+ * @returns The native handle from Electron's window source ID.
  */
-function logNativeWindowCaptureFallback(
-  platformLabel: string,
-  reason: string,
-  error?: unknown,
-): void {
-  const details = formatCaptureError(error);
-  const detailSuffix = details === undefined ? "" : ` (${details})`;
-  process.stderr.write(
-    `[hud-screenshot] ${platformLabel} native window capture fallback: ${reason}${detailSuffix}\n`,
-  );
-}
-
-/**
- * Reads the media-source identifier for the current main HUD window.
- * @param app - Running app handles produced by {@link launchHudApp}.
- * @returns Desktop-capture media source id for the main window, if available.
- */
-async function readMainWindowMediaSourceId(
-  app: RunningHudApp,
-): Promise<string | undefined> {
-  return app.electronApp.evaluate(({ BrowserWindow }) => {
+async function readNativeWindowId(app: RunningHudApp): Promise<string> {
+  const source = await app.electronApp.evaluate(({ BrowserWindow }) => {
     const mainWindow = BrowserWindow.getAllWindows().at(0);
     return mainWindow?.isDestroyed()
       ? undefined
       : mainWindow?.getMediaSourceId();
   });
+  const [kind, windowId] = source?.split(":") ?? [];
+  if (kind !== "window" || !windowId) {
+    throw new Error("Missing native window ID");
+  }
+  return windowId;
 }
 
 /**
@@ -544,32 +439,6 @@ async function settleHudScreenshotFrame(app: RunningHudApp): Promise<void> {
     }
   }, SCREENSHOT_FRAME_SETTLE_RAF_COUNT);
   await app.page.waitForTimeout(SCREENSHOT_FRAME_SETTLE_DELAY_MS);
-}
-
-/**
- * Returns whether the macOS native-window capture path should run for this
- * process.
- * @returns Whether the current run is the macOS CI screenshot environment.
- */
-function shouldAttemptMacOsWindowCaptureOnCi(): boolean {
-  return (
-    CI_ARTIFACT_SCREENSHOTS_ENABLED &&
-    CI_ENVIRONMENT_NAME === "macos" &&
-    process.platform === "darwin"
-  );
-}
-
-/**
- * Returns whether the Windows native-window capture path should run for this
- * process.
- * @returns Whether the current run is the Windows CI screenshot environment.
- */
-function shouldAttemptWindowsWindowCaptureOnCi(): boolean {
-  return (
-    CI_ARTIFACT_SCREENSHOTS_ENABLED &&
-    CI_ENVIRONMENT_NAME === "windows" &&
-    process.platform === "win32"
-  );
 }
 
 /**
