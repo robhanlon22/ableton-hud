@@ -146,10 +146,10 @@ Get-Content .\Ableton-HUD-vX.Y.Z-windows-x64-installer.exe.sha256
 Both builds require Max for Live. Match `LiveAPI.amxd` to your HUD build.
 The links in the last column point to each bridge’s Live requirements.
 
-| HUD build                                                                                   | Device                                                                                                  | Bridge requirements                                                                |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [v0.2.0](https://github.com/robhanlon22/ableton-hud/releases/tag/v0.2.0) and current source | [LiveAPI.amxd 12.4.0](https://github.com/ricardomatias/ableton-live/blob/v12.4.0/external/LiveAPI.amxd) | [Live 12](https://github.com/ricardomatias/ableton-live/tree/v12.4.0#requirements) |
-| [v0.1.7](https://github.com/robhanlon22/ableton-hud/releases/tag/v0.1.7)                    | [LiveAPI.amxd 12.1.1](https://github.com/ricardomatias/ableton-live/blob/v12.1.1/external/LiveAPI.amxd) | [Live 11](https://github.com/ricardomatias/ableton-live/tree/v12.1.1#requirements) |
+| HUD build                                                                                           | Device                                                                                                  | Bridge requirements                                                                |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [v0.2.1](https://github.com/robhanlon22/ableton-hud/releases/tag/v0.2.1), v0.2.0 and current source | [LiveAPI.amxd 12.4.0](https://github.com/ricardomatias/ableton-live/blob/v12.4.0/external/LiveAPI.amxd) | [Live 12](https://github.com/ricardomatias/ableton-live/tree/v12.4.0#requirements) |
+| [v0.1.7](https://github.com/robhanlon22/ableton-hud/releases/tag/v0.1.7)                            | [LiveAPI.amxd 12.1.1](https://github.com/ricardomatias/ableton-live/blob/v12.1.1/external/LiveAPI.amxd) | [Live 11](https://github.com/ricardomatias/ableton-live/tree/v12.1.1#requirements) |
 
 On GitHub, choose **Download raw file**. If you ran `pnpm install`, use the
 copy in `node_modules/ableton-live/external/LiveAPI.amxd`.
