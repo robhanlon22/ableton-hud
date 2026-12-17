@@ -28,7 +28,7 @@ it("tracks pending selection while locked and applies matching selections", () =
   const { session } = createSession();
   const applySpy = vi
     .spyOn(session, "applySelectedTrack")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
   session.selectedTrack = LOCKED_SELECTED_TRACK_INDEX;
   session.trackLocked = true;
 
@@ -46,16 +46,13 @@ it("applies the selected track and wires observer updates", async () => {
   // arrange
   const { session } = createSession();
   const listeners = new Map<TrackProperty, Observer>();
+  const initialTrack = {
+    color: INITIAL_TRACK_COLOR,
+    name: "Bass",
+    playing_slot_index: INITIAL_PLAYING_SLOT_INDEX,
+  };
   const track = createLiveTrack({
-    get: vi.fn((property: TrackProperty) => {
-      if (property === "name") {
-        return resolved("Bass");
-      }
-
-      return resolved(
-        property === "color" ? INITIAL_TRACK_COLOR : INITIAL_PLAYING_SLOT_INDEX,
-      );
-    }),
+    get: vi.fn((property: TrackProperty) => resolved(initialTrack[property])),
     observe: vi.fn((property: TrackProperty, listener: Observer) => {
       listeners.set(property, listener);
       return resolved(createCleanupMock());
@@ -64,7 +61,7 @@ it("applies the selected track and wires observer updates", async () => {
   session.access.getTrack = vi.fn(() => resolved(track));
   const slotSpy = vi
     .spyOn(session, "handlePlayingSlot")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
 
   // act
   await session.applySelectedTrack(UPDATED_TRACK_INDEX);
@@ -78,9 +75,7 @@ it("applies the selected track and wires observer updates", async () => {
   expect(session.trackColor).toBe(MAX_RGB_COLOR);
   expect(slotSpy).toHaveBeenCalledWith(INITIAL_PLAYING_SLOT_INDEX);
   expect(slotSpy).toHaveBeenCalledWith(NEXT_PLAYING_SLOT_INDEX);
-  expect(session.trackObserverCleanups).toHaveLength(
-    INITIAL_PLAYING_SLOT_INDEX,
-  );
+  expect(session.trackObserverCleanups).toHaveLength(listeners.size);
 });
 
 it("returns early when applySelectedTrack receives the current selection", async () => {
@@ -130,7 +125,7 @@ it("returns early when the token changes after the slot lookup", async () => {
   const { session } = createSession();
   const slotSpy = vi
     .spyOn(session, "handlePlayingSlot")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
   const track = createLiveTrack({
     get: vi.fn((property: TrackProperty) => {
       if (property === "playing_slot_index") {
@@ -171,7 +166,7 @@ it("returns early when the token changes during selected-track snapshot sync", a
   const observeSpy = vi.spyOn(session.access, "safeTrackObserve");
   const slotSpy = vi
     .spyOn(session, "handlePlayingSlot")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
 
   // act
   await session.applySelectedTrack(UPDATED_TRACK_INDEX);
@@ -199,7 +194,7 @@ it("returns early when the token changes during track observer registration", as
   session.access.getTrack = vi.fn(() => resolved(track));
   const slotSpy = vi
     .spyOn(session, "handlePlayingSlot")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
 
   // act
   await session.applySelectedTrack(UPDATED_TRACK_INDEX);
@@ -222,7 +217,7 @@ it("ignores observer callbacks after the selection changes", async () => {
   session.access.getTrack = vi.fn(() => resolved(track));
   const slotSpy = vi
     .spyOn(session, "handlePlayingSlot")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
   await session.applySelectedTrack(0);
   session.selectedTrack = OBSERVER_IGNORED_TRACK_INDEX;
 

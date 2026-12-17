@@ -174,19 +174,15 @@ it("bootstraps observers and applies callback updates", async () => {
     selectedTrackListener = listener;
     return resolved(createCleanupMock());
   });
-  bridge.access.safeSongGet = vi.fn((property: SongProperty) => {
-    if (property === "signature_numerator") {
-      return resolved(BOOTSTRAP_NUMERATOR);
-    }
-
-    if (property === "signature_denominator") {
-      return resolved(BOOTSTRAP_DENOMINATOR);
-    }
-
-    return property === "is_playing"
-      ? resolved("true")
-      : resolved(TRACKING_SONG_TIME);
-  });
+  const initialSong = {
+    current_song_time: TRACKING_SONG_TIME,
+    is_playing: "true",
+    signature_denominator: BOOTSTRAP_DENOMINATOR,
+    signature_numerator: BOOTSTRAP_NUMERATOR,
+  };
+  bridge.access.safeSongGet = vi.fn((property: SongProperty) =>
+    resolved(initialSong[property]),
+  );
   bridge.access.safeSongViewGet = vi.fn(() =>
     resolved({ path: "live_set tracks 2" }),
   );

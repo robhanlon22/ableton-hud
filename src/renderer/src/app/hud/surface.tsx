@@ -29,11 +29,7 @@ import {
   displayName,
   frameClassName,
   metadataPillStyle,
-  modeLabel,
   statusKind,
-  type StatusKind,
-  statusLabel,
-  statusVariant,
 } from "./surface-helpers";
 
 /**
@@ -84,16 +80,6 @@ interface MetadataPillProperties {
   label: HudState["clipName"];
   /** Test id used to target the pill in browser tests. */
   testId: string;
-}
-
-/**
- * Resolved copy and styling for the mode toggle control.
- */
-interface ModeControlProperties {
-  /** Button classes for the current mode state. */
-  buttonClassName: string;
-  /** Tooltip copy describing the mode toggle action. */
-  tooltipContent: string;
 }
 
 /**
@@ -236,27 +222,19 @@ const CounterPanel = (
   );
 };
 
-/**
- * Resolves the current mode toggle copy and styling.
- * @param mode - The current counter display mode.
- * @returns The mode button styling and tooltip copy.
- */
-const modeControlProperties = (
-  mode: HudState["mode"],
-): ModeControlProperties => {
-  if (mode === "elapsed") {
-    return {
-      buttonClassName:
-        "h-8 w-full rounded-sm border border-ableton-accent bg-zinc-900 text-[10px] tracking-[0.08em] text-ableton-accent transition-colors hover:bg-zinc-800",
-      tooltipContent: "Show remaining time",
-    };
-  }
-
-  return {
+const MODE_CONTROLS = {
+  elapsed: {
+    label: "Elapsed",
+    tooltipContent: "Show remaining time",
+    buttonClassName:
+      "h-8 w-full rounded-sm border border-ableton-accent bg-zinc-900 text-[10px] tracking-[0.08em] text-ableton-accent transition-colors hover:bg-zinc-800",
+  },
+  remaining: {
+    label: "Remaining",
+    tooltipContent: "Show elapsed time",
     buttonClassName:
       "h-8 w-full rounded-sm border border-emerald-400/75 bg-emerald-400/18 text-[10px] tracking-[0.08em] text-emerald-200 transition-colors hover:bg-emerald-400/28",
-    tooltipContent: "Show elapsed time",
-  };
+  },
 };
 
 /**
@@ -269,7 +247,7 @@ const HudControls = (
 ): React.JSX.Element => {
   const { onToggleMode, onToggleTopmost, onToggleTrackLock, state } =
     properties;
-  const modeControl = modeControlProperties(state.mode);
+  const modeControl = MODE_CONTROLS[state.mode];
   const trackLockLabel = state.trackLocked
     ? "Follow selected track"
     : "Lock to current track";
@@ -286,7 +264,7 @@ const HudControls = (
           onClick={onToggleMode}
           variant="ghost"
         >
-          {modeLabel(state.mode)}
+          {modeControl.label}
         </Button>
       </Tooltip>
       <Tooltip content={trackLockLabel}>
@@ -359,6 +337,24 @@ const MetadataPill = (
   );
 };
 
+const STATUS_BADGES = {
+  disconnected: {
+    label: "Disconnected",
+    icon: <WifiOff aria-hidden className="h-3.5 w-3.5" />,
+    variant: "offline",
+  },
+  playing: {
+    label: "Playing",
+    icon: <Play aria-hidden className="h-3.5 w-3.5 fill-current" />,
+    variant: "success",
+  },
+  stopped: {
+    label: "Stopped",
+    icon: <Square aria-hidden className="h-3 w-3 fill-current" />,
+    variant: "neutral",
+  },
+} as const;
+
 /**
  * Renders the current playback and connection status badge.
  * @param properties - The HUD state used to derive badge status.
@@ -369,39 +365,24 @@ const StatusBadge = (
 ): React.JSX.Element => {
   const { state } = properties;
   const status = statusKind(state);
-  const disconnected = status === "disconnected";
+  const badge = STATUS_BADGES[status];
+  const warning = status === "playing" && state.isLastBar;
 
   return (
     <div className="flex items-center">
       <Badge
-        aria-label={statusLabel(status)}
+        aria-label={badge.label}
         className={
-          disconnected
+          status === "disconnected"
             ? "h-6 gap-1.5 px-2.5"
             : "h-6 w-6 justify-center px-0 py-0"
         }
         data-testid="status-badge"
-        variant={statusVariant(status, state.isLastBar)}
+        variant={warning ? "warning" : badge.variant}
       >
-        {statusIcon(status)}
-        {disconnected && <span>Disconnected</span>}
+        {badge.icon}
+        {status === "disconnected" && <span>{badge.label}</span>}
       </Badge>
     </div>
-  );
-};
-
-/**
- * Resolves the icon for the current status badge variant.
- * @param status - The derived HUD status kind.
- * @returns The matching status icon.
- */
-const statusIcon = (status: StatusKind): React.JSX.Element => {
-  if (status === "playing") {
-    return <Play aria-hidden className="h-3.5 w-3.5 fill-current" />;
-  }
-  return status === "stopped" ? (
-    <Square aria-hidden className="h-3 w-3 fill-current" />
-  ) : (
-    <WifiOff aria-hidden className="h-3.5 w-3.5" />
   );
 };

@@ -72,39 +72,30 @@ it("clears clip color immediately when incoming clip color is absent", async () 
   });
 });
 
-it("keeps the flash timeout active across same-token HUD updates", async () => {
+it("ends the flash on time when a clip enters its last bar between beats", async () => {
   // arrange
   vi.useFakeTimers();
-  const { emit } = installHudApiMock(
-    makeHudState({
-      beatFlashToken: 5,
-      counterText: "4:1:1",
-    }),
-  );
-
-  // act
+  const beat = makeHudState({
+    beatFlashToken: 5,
+    beatInBar: 2,
+    counterText: "4:2:1",
+  });
+  const { emit } = installHudApiMock(beat);
   await render(<HudApp />);
-  await expect
-    .element(page.getByTestId("counter-text"))
-    .toHaveTextContent("4:1:1");
   const panel = page.getByTestId("counter-panel");
   await expect.element(panel).toHaveClass("border-[#4a5a45]");
-  emit(
-    makeHudState({
-      beatFlashToken: 5,
-      counterText: "4:1:2",
-    }),
-  );
-  await expect
-    .element(page.getByTestId("counter-text"))
-    .toHaveTextContent("4:1:2");
-  await vi.advanceTimersByTimeAsync(REGULAR_BEAT_MS);
+
+  // act
+  await vi.advanceTimersByTimeAsync(REGULAR_BEAT_MS - 1);
+  emit({ ...beat, counterText: "4:2:2", isLastBar: true });
+  await expect.element(panel).toHaveClass("border-[#7a4f54]");
+  await vi.advanceTimersByTimeAsync(1);
 
   // assert
-  await expect.element(panel).not.toHaveClass("border-[#4a5a45]");
+  await expect.element(panel).toHaveClass("border-[#705858]");
   await expect
     .element(page.getByTestId("counter-text"))
-    .toHaveTextContent("4:1:2");
+    .toHaveTextContent("4:2:2");
 });
 
 it("retriggers flash when beatFlashToken changes", async () => {

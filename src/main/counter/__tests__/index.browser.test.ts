@@ -129,24 +129,18 @@ describe("counter timing helpers", () => {
 describe("counter edge cases: loop span validity", () => {
   it("detects loop span validity", () => {
     // arrange
-    const validLoopMeta: Parameters<typeof hasValidLoopSpan>[0] = {
+    const validLoopMeta = {
       length: COMPOUND_DENOMINATOR,
       loopEnd: FULL_BAR,
       looping: true,
       loopStart: 0,
     };
-    const zeroSpanMeta: Parameters<typeof hasValidLoopSpan>[0] = {
-      length: COMPOUND_DENOMINATOR,
+    const zeroSpanMeta = {
+      ...validLoopMeta,
       loopEnd: DOUBLE_BAR_COUNT,
-      looping: true,
       loopStart: DOUBLE_BAR_COUNT,
     };
-    const nonLoopingMeta: Parameters<typeof hasValidLoopSpan>[0] = {
-      length: COMPOUND_DENOMINATOR,
-      loopEnd: FULL_BAR,
-      looping: false,
-      loopStart: 0,
-    };
+    const nonLoopingMeta = { ...validLoopMeta, looping: false };
 
     // act
     const validLoopResult = hasValidLoopSpan(validLoopMeta);

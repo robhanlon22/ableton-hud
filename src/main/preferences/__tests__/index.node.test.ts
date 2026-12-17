@@ -13,10 +13,18 @@ const WINDOW_HEIGHT = 200;
 const WINDOW_WIDTH = 400;
 const WINDOW_X = 10;
 const WINDOW_Y = 20;
-const SAVED_WINDOW_HEIGHT = 222;
-const SAVED_WINDOW_WIDTH = 333;
-const SAVED_WINDOW_X = 1;
-const SAVED_WINDOW_Y = 2;
+const SAVED_PREFERENCES = {
+  alwaysOnTop: false,
+  compactMode: true,
+  mode: "remaining",
+  trackLocked: true,
+  windowBounds: {
+    height: WINDOW_HEIGHT,
+    width: WINDOW_WIDTH,
+    x: WINDOW_X,
+    y: WINDOW_Y,
+  },
+} as const;
 
 vi.mock("electron", () => ({
   app: {
@@ -55,20 +63,7 @@ describe("PrefStore load", () => {
 
   it("loads parsed preferences when file is valid", async () => {
     // arrange
-    readFileMock.mockResolvedValueOnce(
-      JSON.stringify({
-        alwaysOnTop: false,
-        compactMode: true,
-        mode: "remaining",
-        trackLocked: true,
-        windowBounds: {
-          height: WINDOW_HEIGHT,
-          width: WINDOW_WIDTH,
-          x: WINDOW_X,
-          y: WINDOW_Y,
-        },
-      }),
-    );
+    readFileMock.mockResolvedValueOnce(JSON.stringify(SAVED_PREFERENCES));
     const { PrefStore } = await import("../index");
     const store = new PrefStore();
 
@@ -76,18 +71,11 @@ describe("PrefStore load", () => {
     const prefs = await store.load();
 
     // assert
-    expect(prefs).toEqual({
-      alwaysOnTop: false,
-      compactMode: true,
-      mode: "remaining",
-      trackLocked: true,
-      windowBounds: {
-        height: WINDOW_HEIGHT,
-        width: WINDOW_WIDTH,
-        x: WINDOW_X,
-        y: WINDOW_Y,
-      },
-    });
+    expect(readFileMock).toHaveBeenCalledWith(
+      path.join(TEST_USER_DATA, "hud-preferences.json"),
+      "utf8",
+    );
+    expect(prefs).toEqual(SAVED_PREFERENCES);
   });
 
   it("returns defaults when schema parse fails", async () => {
@@ -113,18 +101,7 @@ describe("PrefStore save", () => {
     const store = new PrefStore();
 
     // act
-    await store.save({
-      alwaysOnTop: false,
-      compactMode: true,
-      mode: "remaining",
-      trackLocked: true,
-      windowBounds: {
-        height: SAVED_WINDOW_HEIGHT,
-        width: SAVED_WINDOW_WIDTH,
-        x: SAVED_WINDOW_X,
-        y: SAVED_WINDOW_Y,
-      },
-    });
+    await store.save(SAVED_PREFERENCES);
 
     // assert
     expect(getPathMock).not.toHaveBeenCalled();

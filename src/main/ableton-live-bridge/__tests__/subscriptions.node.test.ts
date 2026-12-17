@@ -96,7 +96,7 @@ it("loads and subscribes the active playing slot when a clip exists", async () =
   const clip = createLiveClip();
   const subscribeClipSpy = vi
     .spyOn(bridge, "subscribeClip")
-    .mockImplementation(() => resolved());
+    .mockResolvedValue(undefined);
   stubPlayableSlot(bridge, STARTED_SLOT_TOKEN, clip);
 
   // act
@@ -302,32 +302,17 @@ it("subscribes clip observers and applies clip updates", async () => {
   // arrange
   const { session: bridge } = createSession();
   const listeners = new Map<ClipProperty, Observer>();
+  const initialClip = {
+    color: INITIAL_CLIP_COLOR,
+    length: INITIAL_CLIP_LENGTH,
+    loop_end: INITIAL_CLIP_LOOP_END,
+    loop_start: 1,
+    looping: LOOPING_ENABLED,
+    name: INITIAL_CLIP_NAME,
+    playing_position: INITIAL_CLIP_POSITION,
+  };
   const clip = createLiveClip({
-    get: vi.fn((property: ClipProperty) => {
-      if (property === "playing_position") {
-        return resolved(INITIAL_CLIP_POSITION);
-      }
-
-      if (property === "color") {
-        return resolved(INITIAL_CLIP_COLOR);
-      }
-
-      if (property === "name") {
-        return resolved(INITIAL_CLIP_NAME);
-      }
-
-      if (property === "length") {
-        return resolved(INITIAL_CLIP_LENGTH);
-      }
-
-      if (property === "loop_start") {
-        return resolved(1);
-      }
-
-      return property === "loop_end"
-        ? resolved(INITIAL_CLIP_LOOP_END)
-        : resolved(LOOPING_ENABLED);
-    }),
+    get: vi.fn((property: ClipProperty) => resolved(initialClip[property])),
     observe: vi.fn((property: ClipProperty, listener: Observer) => {
       listeners.set(property, listener);
       return resolved(createCleanupMock());
@@ -352,6 +337,7 @@ it("subscribes clip observers and applies clip updates", async () => {
   listeners.get("playing_position")?.(CLIP_POSITION);
 
   // assert
+  expect(bridge.currentPosition).toBe(CLIP_POSITION);
   expect(bridge.clipName).toBe("Clip B");
   expect(bridge.clipColor).toBe(CLIP_COLOR);
   expect(bridge.clipMeta).toHaveLength(CLIP_LENGTH);

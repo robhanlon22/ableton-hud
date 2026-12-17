@@ -1,17 +1,23 @@
+import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { type WebSocket, WebSocketServer } from "ws";
 
-import { resolveChildren, resolveGet } from "./resolver";
+import {
+  clipProperties,
+  sceneProperties,
+  songProperties,
+  trackProperties,
+  resolveChildren,
+  resolveGet,
+} from "./resolver";
 import {
   buildClipPath,
   ClipState,
-  DEFAULT_SNAPSHOT,
   FakeLiveSnapshot,
   ObserverReference,
   parseWireMessage,
   SceneState,
   SongState,
-  StartFakeServerOptions,
   toOptionalNumber,
   toUtf8String,
   toWireString,
@@ -19,7 +25,6 @@ import {
 } from "./support";
 
 const STABILIZE_DELAY_MS = 200;
-const SERVER_READY_DELAY_MS = 50;
 const PLAYBACK_TICK_INTERVAL_MS = 120;
 const PLAYBACK_TICK_BEATS = 0.25;
 const TRACK_INDEX = 0;
@@ -45,34 +50,43 @@ export class FakeAbletonLiveServer {
     return address.port;
   }
 
-  private clients = new Set<WebSocket>();
   private readonly observers = new Map<WebSocket, ObserverReference[]>();
-  private readonly snapshot: FakeLiveSnapshot =
-    structuredClone(DEFAULT_SNAPSHOT);
+  private snapshot: FakeLiveSnapshot;
   private tickTimer?: NodeJS.Timeout;
   private wss?: WebSocketServer;
 
+  /** @param initialSnapshot - Preserve the starting set across restarts. */
+  private constructor(private readonly initialSnapshot: FakeLiveSnapshot) {
+    this.snapshot = structuredClone(initialSnapshot);
+  }
+
   /**
-   * Starts a fake Ableton Live websocket server for tests.
-   * @param options - Server bootstrap options.
-   * @returns Started fake server instance.
+   * @param initialSnapshot - Starting Live set.
+   * @returns A fresh Live session listening on a free loopback port.
    */
   static async start(
-    options: StartFakeServerOptions = {},
+    initialSnapshot: FakeLiveSnapshot,
   ): Promise<FakeAbletonLiveServer> {
-    const instance = new FakeAbletonLiveServer();
-    await instance.startInternal(options);
-    return instance;
+    const server = new FakeAbletonLiveServer(initialSnapshot);
+    await server.listen(0);
+    return server;
+  }
+
+  /** Simulate Live restarting at the endpoint the HUD already knows. */
+  async restart(): Promise<void> {
+    const { port } = this;
+    await this.stop();
+    this.snapshot = structuredClone(this.initialSnapshot);
+    await this.listen(port);
   }
 
   /**
    * Abruptly drops every connected websocket client.
    */
   crashConnections(): void {
-    for (const client of this.clients) {
+    for (const client of this.observers.keys()) {
       client.terminate();
     }
-    this.clients.clear();
     this.observers.clear();
   }
 
@@ -83,7 +97,10 @@ export class FakeAbletonLiveServer {
   setClip(next: Partial<ClipState>): void {
     const clip = this.snapshot.tracks[TRACK_INDEX].clipSlots[SLOT_INDEX].clip;
     Object.assign(clip, next);
-    this.emitTrackClipUpdates();
+    this.emitProperties(
+      buildClipPath(TRACK_INDEX, SLOT_INDEX),
+      clipProperties(clip),
+    );
   }
 
   /**
@@ -91,8 +108,9 @@ export class FakeAbletonLiveServer {
    * @param next - Partial scene state to merge into the active scene.
    */
   setScene(next: Partial<SceneState>): void {
-    Object.assign(this.snapshot.scenes[TRACK_INDEX], next);
-    this.emitSceneUpdates();
+    const scene = this.snapshot.scenes[0];
+    Object.assign(scene, next);
+    this.emitProperties("live_set scenes 0", sceneProperties(scene));
   }
 
   /**
@@ -101,7 +119,7 @@ export class FakeAbletonLiveServer {
    */
   setSong(next: Partial<SongState>): void {
     Object.assign(this.snapshot.song, next);
-    this.emitSongUpdates();
+    this.emitProperties("live_set", songProperties(this.snapshot.song));
   }
 
   /**
@@ -111,7 +129,7 @@ export class FakeAbletonLiveServer {
   setTrack(next: Partial<TrackState>): void {
     const track = this.snapshot.tracks[TRACK_INDEX];
     Object.assign(track, next);
-    this.emitTrackUpdates();
+    this.emitProperties("live_set tracks 0", trackProperties(track));
   }
 
   /**
@@ -125,7 +143,8 @@ export class FakeAbletonLiveServer {
    * Stops playback ticks, closes clients, and shuts down the websocket server.
    */
   async stop(): Promise<void> {
-    this.stopTicking();
+    clearInterval(this.tickTimer);
+    this.tickTimer = undefined;
     // A stalled client cannot complete the WebSocket close handshake.
     this.crashConnections();
 
@@ -206,58 +225,17 @@ export class FakeAbletonLiveServer {
   }
 
   /**
-   * Broadcasts scene observer updates for the active scene.
+   * Notify observers in the same order as the simulated Live event.
+   * @param path - Live object path.
+   * @param properties - Values shared with get requests.
    */
-  private emitSceneUpdates(): void {
-    const scene = this.snapshot.scenes[TRACK_INDEX];
-    const scenePath = "live_set scenes 0";
-    this.emitProperty(scenePath, "name", scene.name);
-    this.emitProperty(scenePath, "color", scene.color);
-  }
-
-  /**
-   * Broadcasts song observer updates for the fake transport.
-   */
-  private emitSongUpdates(): void {
-    const { song } = this.snapshot;
-    this.emitProperty("live_set", "is_playing", song.isPlaying);
-    this.emitProperty(
-      "live_set",
-      "signature_numerator",
-      song.signatureNumerator,
-    );
-    this.emitProperty(
-      "live_set",
-      "signature_denominator",
-      song.signatureDenominator,
-    );
-    this.emitProperty("live_set", "current_song_time", song.currentSongTime);
-  }
-
-  /**
-   * Broadcasts clip observer updates for the active clip.
-   */
-  private emitTrackClipUpdates(): void {
-    const clip = this.snapshot.tracks[TRACK_INDEX].clipSlots[SLOT_INDEX].clip;
-    const clipPath = buildClipPath(TRACK_INDEX, SLOT_INDEX);
-    this.emitProperty(clipPath, "name", clip.name);
-    this.emitProperty(clipPath, "color", clip.color);
-    this.emitProperty(clipPath, "length", clip.length);
-    this.emitProperty(clipPath, "loop_start", clip.loopStart);
-    this.emitProperty(clipPath, "loop_end", clip.loopEnd);
-    this.emitProperty(clipPath, "looping", clip.looping);
-    this.emitProperty(clipPath, "playing_position", clip.playingPosition);
-  }
-
-  /**
-   * Broadcasts track observer updates for the active track.
-   */
-  private emitTrackUpdates(): void {
-    const track = this.snapshot.tracks[TRACK_INDEX];
-    const trackPath = "live_set tracks 0";
-    this.emitProperty(trackPath, "name", track.name);
-    this.emitProperty(trackPath, "color", track.color);
-    this.emitProperty(trackPath, "playing_slot_index", track.playingSlotIndex);
+  private emitProperties(
+    path: string,
+    properties: Record<string, unknown>,
+  ): void {
+    for (const [property, value] of Object.entries(properties)) {
+      this.emitProperty(path, property, value);
+    }
   }
 
   /**
@@ -418,22 +396,20 @@ export class FakeAbletonLiveServer {
   }
 
   /**
-   * Starts the websocket server and playback tick loop.
-   * @param options - Server bootstrap options.
+   * Start playback once clients can connect.
+   * @param port - Use zero to let the OS assign a port.
    */
-  private async startInternal(options: StartFakeServerOptions): Promise<void> {
+  private async listen(port: number): Promise<void> {
     this.wss = new WebSocketServer({
       host: "127.0.0.1",
       path: "/ableton-live",
-      port: options.port ?? 0,
+      port,
     });
 
     this.wss.on("connection", (socket) => {
-      this.clients.add(socket);
       this.observers.set(socket, []);
 
       socket.on("close", () => {
-        this.clients.delete(socket);
         this.observers.delete(socket);
       });
 
@@ -442,20 +418,9 @@ export class FakeAbletonLiveServer {
       });
     });
 
-    await wait(SERVER_READY_DELAY_MS);
+    await once(this.wss, "listening");
     this.tickTimer = setInterval(() => {
       this.advancePlayback();
     }, PLAYBACK_TICK_INTERVAL_MS);
-  }
-
-  /**
-   * Stops the fake playback tick loop when it is running.
-   */
-  private stopTicking(): void {
-    if (!this.tickTimer) {
-      return;
-    }
-    clearInterval(this.tickTimer);
-    this.tickTimer = undefined;
   }
 }

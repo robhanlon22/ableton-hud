@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { existsSync } from "node:fs";
 
-import { FakeAbletonLiveServer } from "../fake-ableton-live/index";
+import { test } from "./fixtures";
 import {
   closeHudApp,
   expectPersistedPrefs,
@@ -21,133 +21,97 @@ const RELAUNCH_WINDOW_SIZE_STABILITY_ATTEMPTS = 50;
 const CLIP_A_PLAYING_POSITION_BEATS = 2.5;
 const CLIP_B_PLAYING_POSITION_BEATS = 9.75;
 
-let fakeServer: FakeAbletonLiveServer;
-
-test.beforeEach(async () => {
-  fakeServer = await FakeAbletonLiveServer.start();
-});
-
-test.afterEach(async () => {
-  await fakeServer.stop();
-});
-
-test("launches a window and renders default counter", async () => {
+test("launches a window and renders default counter", async ({ app }) => {
   // arrange
   // act
-  const app = await launchHudApp({ livePort: fakeServer.port });
-
+  await expect(app.page.getByTestId("hud-root")).toBeVisible();
   // assert
-  try {
-    await expect(app.page.getByTestId("hud-root")).toBeVisible();
-    await expect(app.page.getByTestId("counter-text")).toBeVisible();
-    await expect(
-      app.page.locator(
-        "[aria-label='Disconnected'], [aria-label='Playing'], [aria-label='Stopped']",
-      ),
-    ).toBeVisible();
-  } finally {
-    await closeHudApp(app);
-  }
+  await expect(app.page.getByTestId("counter-text")).toBeVisible();
+  await expect(
+    app.page.locator(
+      "[aria-label='Disconnected'], [aria-label='Playing'], [aria-label='Stopped']",
+    ),
+  ).toBeVisible();
 });
 
-test("toggles counter mode from elapsed to remaining", async () => {
+test("toggles counter mode from elapsed to remaining", async ({ app }) => {
   // arrange
+  await waitForHudBootstrap(app);
+  const modeToggle = app.page.getByTestId("mode-toggle");
+  await expect(modeToggle).toHaveText("Elapsed");
+
   // act
-  const app = await launchHudApp({ livePort: fakeServer.port });
-
+  await modeToggle.click();
   // assert
-  try {
-    await waitForHudBootstrap(app);
-    const modeToggle = app.page.getByTestId("mode-toggle");
-    await expect(modeToggle).toHaveText("Elapsed");
-
-    await modeToggle.click();
-    await expect(modeToggle).toHaveText("Remaining");
-  } finally {
-    await closeHudApp(app);
-  }
+  await expect(modeToggle).toHaveText("Remaining");
 });
 
-test("turns off the default always-on-top setting", async () => {
+test("turns off the default always-on-top setting", async ({ app }) => {
   // arrange
+  await waitForHudBootstrap(app);
+  const toggleButton = app.page.getByTestId("topmost-toggle");
+  await expect(toggleButton).toHaveAttribute(
+    "aria-label",
+    "Allow normal stacking",
+  );
   // act
-  const app = await launchHudApp({ livePort: fakeServer.port });
-
+  await toggleButton.click();
   // assert
-  try {
-    await waitForHudBootstrap(app);
-    const toggleButton = app.page.getByTestId("topmost-toggle");
-    await expect(toggleButton).toHaveAttribute(
-      "aria-label",
-      "Allow normal stacking",
-    );
-    await toggleButton.click();
-    await expect(toggleButton).toHaveAttribute("aria-label", "Keep on top");
-  } finally {
-    await closeHudApp(app);
-  }
+  await expect(toggleButton).toHaveAttribute("aria-label", "Keep on top");
 });
 
-test("locks the HUD to the selected track", async () => {
+test("locks the HUD to the selected track", async ({ app }) => {
   // arrange
+  await waitForHudBootstrap(app);
+  const lockButton = app.page.getByTestId("track-lock-toggle");
+  await expect(lockButton).toHaveAttribute(
+    "aria-label",
+    "Lock to current track",
+  );
   // act
-  const app = await launchHudApp({ livePort: fakeServer.port });
-
+  await lockButton.click();
   // assert
-  try {
-    await waitForHudBootstrap(app);
-    const lockButton = app.page.getByTestId("track-lock-toggle");
-    await expect(lockButton).toHaveAttribute(
-      "aria-label",
-      "Lock to current track",
-    );
-    await lockButton.click();
-    await expect(lockButton).toHaveAttribute(
-      "aria-label",
-      "Follow selected track",
-    );
-  } finally {
-    await closeHudApp(app);
-  }
+  await expect(lockButton).toHaveAttribute(
+    "aria-label",
+    "Follow selected track",
+  );
 });
 
-test("toggles compact mode and resizes window to counter panel", async () => {
+test("toggles compact mode and resizes window to counter panel", async ({
+  app,
+}) => {
   // arrange
+  await waitForHudBootstrap(app);
+  const initialSize = await waitForStableWindowContentSize(app);
+  const compactToggle = app.page.getByTestId("compact-toggle");
+  await expect(compactToggle).toHaveAttribute(
+    "aria-label",
+    "Switch to compact view",
+  );
   // act
-  const app = await launchHudApp({ livePort: fakeServer.port });
-
+  await compactToggle.click();
   // assert
-  try {
-    await waitForHudBootstrap(app);
-    const initialSize = await waitForStableWindowContentSize(app);
-    const compactToggle = app.page.getByTestId("compact-toggle");
-    await expect(compactToggle).toHaveAttribute(
-      "aria-label",
-      "Switch to compact view",
-    );
-    await compactToggle.click();
-    await expect(compactToggle).toHaveAttribute("aria-label", "Show full HUD");
-    await expect(app.page.getByTestId("mode-toggle")).toHaveCount(0);
-    const compactSize = await waitForStableWindowContentSize(app);
-    expect(compactSize).not.toEqual(initialSize);
-    expect(compactSize.width).toBeLessThanOrEqual(initialSize.width);
-    expect(compactSize.height).toBeLessThanOrEqual(initialSize.height);
+  await expect(compactToggle).toHaveAttribute("aria-label", "Show full HUD");
+  await expect(app.page.getByTestId("mode-toggle")).toHaveCount(0);
+  const compactSize = await waitForStableWindowContentSize(app);
+  expect(compactSize).not.toEqual(initialSize);
+  expect(compactSize.width).toBeLessThanOrEqual(initialSize.width);
+  expect(compactSize.height).toBeLessThanOrEqual(initialSize.height);
 
-    await compactToggle.click();
-    await expect(compactToggle).toHaveAttribute(
-      "aria-label",
-      "Switch to compact view",
-    );
-    await expect(app.page.getByTestId("mode-toggle")).toHaveText("Elapsed");
-    expect(await waitForStableWindowContentSize(app, initialSize)).toEqual(
-      initialSize,
-    );
-  } finally {
-    await closeHudApp(app);
-  }
+  await compactToggle.click();
+  await expect(compactToggle).toHaveAttribute(
+    "aria-label",
+    "Switch to compact view",
+  );
+  await expect(app.page.getByTestId("mode-toggle")).toHaveText("Elapsed");
+  expect(await waitForStableWindowContentSize(app, initialSize)).toEqual(
+    initialSize,
+  );
 });
 
-test("restores full size after compact relaunch cycle", async () => {
+test("restores full size after compact relaunch cycle", async ({
+  fakeServer,
+}) => {
   // arrange
   // act
   const app = await launchHudApp({ livePort: fakeServer.port });
@@ -210,68 +174,63 @@ test("restores full size after compact relaunch cycle", async () => {
   }
 });
 
-test("automatically reconnects after an unexpected live socket drop", async () => {
+test("automatically reconnects after an unexpected live socket drop", async ({
+  app,
+  fakeServer,
+}) => {
   // arrange
-  const initialPort = fakeServer.port;
+  await waitForHudBootstrap(app);
+  await app.page.locator("[aria-label='Playing']").waitFor();
+
+  fakeServer.setTrack({ name: "Track A" });
+  fakeServer.setScene({ name: "Scene A" });
+  fakeServer.setClip({
+    name: "Clip A",
+    playingPosition: CLIP_A_PLAYING_POSITION_BEATS,
+  });
+  fakeServer.setSong({
+    currentSongTime: CLIP_A_PLAYING_POSITION_BEATS,
+    isPlaying: true,
+  });
+  await fakeServer.stabilize();
+  await expect(app.page.getByTestId("track-pill")).toHaveText("Track A");
+  await expect(app.page.getByTestId("scene-pill")).toHaveText("Scene A");
+  await expect(app.page.getByTestId("clip-pill")).toHaveText("Clip A");
+
   // act
-  const app = await launchHudApp({ livePort: fakeServer.port });
-
+  fakeServer.crashConnections();
   // assert
-  try {
-    await waitForHudBootstrap(app);
-    await app.page.locator("[aria-label='Playing']").waitFor();
+  await app.page.locator("[aria-label='Disconnected']").waitFor();
+  await expect(app.page.getByTestId("status-badge")).toContainText(
+    "Disconnected",
+  );
+  await expect(app.page.getByTestId("track-pill")).toContainText("-");
+  await expect(app.page.getByTestId("scene-pill")).toContainText("-");
+  await expect(app.page.getByTestId("clip-pill")).toContainText("-");
+  await expect(app.page.getByTestId("counter-text")).toHaveText("0:0:0");
 
-    fakeServer.setTrack({ name: "Track A" });
-    fakeServer.setScene({ name: "Scene A" });
-    fakeServer.setClip({
-      name: "Clip A",
-      playingPosition: CLIP_A_PLAYING_POSITION_BEATS,
-    });
-    fakeServer.setSong({
-      currentSongTime: CLIP_A_PLAYING_POSITION_BEATS,
-      isPlaying: true,
-    });
-    await fakeServer.stabilize();
-    await expect(app.page.getByTestId("track-pill")).toHaveText("Track A");
-    await expect(app.page.getByTestId("scene-pill")).toHaveText("Scene A");
-    await expect(app.page.getByTestId("clip-pill")).toHaveText("Clip A");
+  await fakeServer.restart();
+  await fakeServer.stabilize();
 
-    fakeServer.crashConnections();
-    await app.page.locator("[aria-label='Disconnected']").waitFor();
-    await expect(app.page.getByTestId("status-badge")).toContainText(
-      "Disconnected",
-    );
-    await expect(app.page.getByTestId("track-pill")).toContainText("-");
-    await expect(app.page.getByTestId("scene-pill")).toContainText("-");
-    await expect(app.page.getByTestId("clip-pill")).toContainText("-");
-    await expect(app.page.getByTestId("counter-text")).toHaveText("0:0:0");
-
-    await fakeServer.stop();
-    fakeServer = await FakeAbletonLiveServer.start({ port: initialPort });
-    await fakeServer.stabilize();
-
-    fakeServer.setTrack({ name: "Track B" });
-    fakeServer.setScene({ name: "Scene B" });
-    fakeServer.setClip({
-      name: "Clip B",
-      playingPosition: CLIP_B_PLAYING_POSITION_BEATS,
-    });
-    fakeServer.setSong({
-      currentSongTime: CLIP_B_PLAYING_POSITION_BEATS,
-      isPlaying: true,
-    });
-    await fakeServer.stabilize();
-    await expect(app.page.locator("[aria-label='Playing']")).toBeVisible();
-    await expect(app.page.getByTestId("track-pill")).toContainText("Track B");
-    await expect(app.page.getByTestId("scene-pill")).toContainText("Scene B");
-    await expect(app.page.getByTestId("clip-pill")).toContainText("Clip B");
-    await expect(app.page.getByTestId("counter-text")).not.toHaveText("0:0:0");
-  } finally {
-    await closeHudApp(app);
-  }
+  fakeServer.setTrack({ name: "Track B" });
+  fakeServer.setScene({ name: "Scene B" });
+  fakeServer.setClip({
+    name: "Clip B",
+    playingPosition: CLIP_B_PLAYING_POSITION_BEATS,
+  });
+  fakeServer.setSong({
+    currentSongTime: CLIP_B_PLAYING_POSITION_BEATS,
+    isPlaying: true,
+  });
+  await fakeServer.stabilize();
+  await expect(app.page.locator("[aria-label='Playing']")).toBeVisible();
+  await expect(app.page.getByTestId("track-pill")).toContainText("Track B");
+  await expect(app.page.getByTestId("scene-pill")).toContainText("Scene B");
+  await expect(app.page.getByTestId("clip-pill")).toContainText("Clip B");
+  await expect(app.page.getByTestId("counter-text")).not.toHaveText("0:0:0");
 });
 
-test("cleans up a macOS test app that cancels quit", async () => {
+test("cleans up a macOS test app that cancels quit", async ({ fakeServer }) => {
   // arrange
   // Playwright launches a shell on Windows. The watchdog runs only on macOS.
   test.skip(process.platform !== "darwin", "macOS shutdown watchdog");
@@ -306,62 +265,52 @@ test.describe("Fullscreen overlay policy", () => {
     "Fullscreen workspace policy is macOS-specific.",
   );
 
-  test("applies fullscreen overlay policy on first launch", async () => {
+  test("applies fullscreen overlay policy on first launch", async ({ app }) => {
     // arrange
     // act
-    const app = await launchHudApp({ livePort: fakeServer.port });
-
+    await waitForHudBootstrap(app);
     // assert
-    try {
-      await waitForHudBootstrap(app);
-      await expect
-        .poll(async () => readWindowOverlayState(app))
-        .toEqual({
-          alwaysOnTop: true,
-          visibleOnAllWorkspaces: true,
-        });
-    } finally {
-      await closeHudApp(app);
-    }
+    await expect
+      .poll(async () => readWindowOverlayState(app))
+      .toEqual({
+        alwaysOnTop: true,
+        visibleOnAllWorkspaces: true,
+      });
   });
 
-  test("applies and clears fullscreen overlay policy via hud:toggle-topmost IPC", async () => {
+  test("applies and clears fullscreen overlay policy via hud:toggle-topmost IPC", async ({
+    app,
+  }) => {
     // arrange
+    await waitForHudBootstrap(app);
+    const toggleButton = app.page.getByTestId("topmost-toggle");
+    await expect(toggleButton).toHaveAttribute(
+      "aria-label",
+      "Allow normal stacking",
+    );
     // act
-    const app = await launchHudApp({ livePort: fakeServer.port });
-
+    await toggleButton.click();
     // assert
-    try {
-      await waitForHudBootstrap(app);
-      const toggleButton = app.page.getByTestId("topmost-toggle");
-      await expect(toggleButton).toHaveAttribute(
-        "aria-label",
-        "Allow normal stacking",
-      );
-      await toggleButton.click();
-      await expect(toggleButton).toHaveAttribute("aria-label", "Keep on top");
-      await expect
-        .poll(async () => readWindowOverlayState(app))
-        .toEqual({
-          alwaysOnTop: false,
-          visibleOnAllWorkspaces: false,
-        });
-      await expectPersistedPrefs(app.tempHome, { alwaysOnTop: false });
+    await expect(toggleButton).toHaveAttribute("aria-label", "Keep on top");
+    await expect
+      .poll(async () => readWindowOverlayState(app))
+      .toEqual({
+        alwaysOnTop: false,
+        visibleOnAllWorkspaces: false,
+      });
+    await expectPersistedPrefs(app.tempHome, { alwaysOnTop: false });
 
-      await toggleButton.click();
-      await expect(toggleButton).toHaveAttribute(
-        "aria-label",
-        "Allow normal stacking",
-      );
-      await expect
-        .poll(async () => readWindowOverlayState(app))
-        .toEqual({
-          alwaysOnTop: true,
-          visibleOnAllWorkspaces: true,
-        });
-      await expectPersistedPrefs(app.tempHome, { alwaysOnTop: true });
-    } finally {
-      await closeHudApp(app);
-    }
+    await toggleButton.click();
+    await expect(toggleButton).toHaveAttribute(
+      "aria-label",
+      "Allow normal stacking",
+    );
+    await expect
+      .poll(async () => readWindowOverlayState(app))
+      .toEqual({
+        alwaysOnTop: true,
+        visibleOnAllWorkspaces: true,
+      });
+    await expectPersistedPrefs(app.tempHome, { alwaysOnTop: true });
   });
 });

@@ -22,24 +22,15 @@ it("renders status labels for disconnected and stopped states", async () => {
   await expect
     .element(page.getByTestId("status-badge"))
     .toHaveTextContent("Disconnected");
-  expect(
-    page.getByTestId("counter-panel").element().getAttribute("class") ?? "",
-  ).toContain("bg-[#171b22]");
+  await expect
+    .element(page.getByTestId("counter-panel"))
+    .toHaveClass("bg-[#171b22]");
   await expect
     .element(page.getByTestId("counter-text"))
     .toHaveClass("text-zinc-500");
 
-  await view.rerender(
-    <HudSurface
-      {...makeHudSurfaceProperties(
-        makeNamedHudState({
-          connected: true,
-          isLastBar: false,
-          isPlaying: false,
-        }),
-      )}
-    />,
-  );
+  const stopped = makeNamedHudState({ isPlaying: false });
+  await view.rerender(<HudSurface {...properties} state={stopped} />);
   await expect.element(page.getByLabelText("Stopped")).toBeInTheDocument();
 });
 
@@ -75,5 +66,8 @@ it("applies warning styling when in last bar", async () => {
   // assert
   await expect
     .element(page.getByTestId("counter-text"))
+    .toHaveClass("text-ableton-warning");
+  await expect
+    .element(page.getByLabelText("Playing"))
     .toHaveClass("text-ableton-warning");
 });
