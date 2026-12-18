@@ -23,8 +23,14 @@ beside the entry. Run the frozen install and `pnpm audit` to verify the change.
 The [pnpm overrides](../pnpm-workspace.yaml) keep both packaging paths on
 `tar` 8. `node-gyp` 12 expects the old stream API, so Electron's rebuild worker
 needs [node-gyp 13.2 or later](https://github.com/nodejs/node-gyp/releases/tag/v13.2.0).
-Remove the overrides when `pnpm why tar` shows both paths use version 8 or later
+Remove those two overrides when `pnpm why tar` shows both paths use version 8 or later
 without them.
+
+Keep Electron Builder and `@electron/universal` on the same version of
+`@electron/asar`. ASAR 3 uses a callback API that patched `glob` releases
+no longer support. The Windows build uses NSIS, so pnpm skips the Squirrel
+peer that pulls in `glob` 7. When upgrading Electron Builder, check which
+overrides are still needed with `pnpm audit` and build both targets.
 
 When the lockfile, workspace settings or [native rebuild test](../scripts/test-native-rebuild.mjs)
 change, CI compiles a small addon and loads it in Electron on both platforms.
