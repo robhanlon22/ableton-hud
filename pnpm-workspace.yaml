@@ -1,11 +1,5 @@
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # Required by glob 15.0.14; remove after 2027-01-01 21:36:09 UTC.
-  - minimatch@11.0.26
-  # Required by minimatch 11.0.26; remove after 2027-01-01 17:58:57 UTC.
-  - "@isaacs/nonrecursive-glob-match@1.1.13"
-  # CVE-2026-162268, CVE-2026-162270. Remove after 2027-01-01 21:52:53 UTC.
-  - glob@15.0.14
   # CVE-2026-161966, CVE-2026-161970. Remove after 2027-01-03 00:59:08 UTC.
   - tar@8.2.2
 overrides:
